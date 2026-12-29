@@ -1,0 +1,8 @@
+{
+  "appId": "com.classroom9b.app",
+  "appName": "Classroom 9B",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
