@@ -5,7 +5,7 @@ export default function TeacherPasswordSection({
   onBack,
   onTeacherAuthenticated,
   showToast,
-  passwordField = "teacherPassword",
+  passwordField = "teacherPasscode",
 }) {
   const [savedPassword, setSavedPassword] = useState("");
   const [loadingInitial, setLoadingInitial] = useState(true);
@@ -25,7 +25,7 @@ export default function TeacherPasswordSection({
       })
       .catch((err) => {
         if (!active) return;
-        setErrorMsg(err?.message || "Could not check teacher password.");
+        setErrorMsg(err?.message || "Could not check teacher passcode.");
       })
       .finally(() => {
         if (active) setLoadingInitial(false);
@@ -45,8 +45,8 @@ export default function TeacherPasswordSection({
     const cleanPassword = password.trim();
     if (!cleanPassword) {
       const msg = hasExistingPassword
-        ? "Enter the teacher password."
-        : "Enter a new teacher password.";
+        ? "Enter the teacher passcode."
+        : "Enter a new teacher passcode.";
       setErrorMsg(msg);
       showToast?.(msg, "error");
       return;
@@ -58,8 +58,8 @@ export default function TeacherPasswordSection({
     try {
       if (hasExistingPassword) {
         if (cleanPassword !== savedPassword) {
-          setErrorMsg("Incorrect teacher password.");
-          showToast?.("Incorrect teacher password.", "error");
+          setErrorMsg("Incorrect teacher passcode.");
+          showToast?.("Incorrect teacher passcode.", "error");
           return;
         }
         setPassword("");
@@ -71,10 +71,10 @@ export default function TeacherPasswordSection({
       await saveTeacherPasswordFast(cleanPassword, "class9b", passwordField);
       setSavedPassword(cleanPassword);
       setPassword("");
-      showToast?.("Teacher password saved.", "success");
+      showToast?.("Teacher passcode saved.", "success");
       onTeacherAuthenticated?.();
     } catch (err) {
-      const msg = err?.message || "Failed to save password.";
+      const msg = err?.message || "Failed to save passcode.";
       setErrorMsg(msg);
       showToast?.(msg, "error");
     } finally {
@@ -95,7 +95,7 @@ export default function TeacherPasswordSection({
         </button>
 
         <h2 className="mobile-header-title">
-          {hasExistingPassword ? "Teacher Login" : "Teacher Password"}
+          {hasExistingPassword ? "Teacher Login" : "Teacher Passcode"}
         </h2>
 
         <button
@@ -111,10 +111,10 @@ export default function TeacherPasswordSection({
       <form id="teacher-password-form" className="mobile-form" onSubmit={handleSubmit}>
         <label htmlFor="new-teacher-password" className="mobile-label">
           {loadingInitial
-            ? "Checking saved password..."
+            ? "Checking saved passcode..."
             : hasExistingPassword
-              ? "Teacher Password"
-              : "New Teacher Password"}
+              ? "Teacher Passcode"
+              : "New Teacher Passcode"}
         </label>
         <input
           id="new-teacher-password"
@@ -123,7 +123,7 @@ export default function TeacherPasswordSection({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={
-            hasExistingPassword ? "Enter teacher password" : "Enter new password"
+            hasExistingPassword ? "Enter teacher passcode" : "Enter new passcode"
           }
           autoComplete={hasExistingPassword ? "current-password" : "new-password"}
           disabled={isSaving || loadingInitial}
