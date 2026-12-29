@@ -13,13 +13,17 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 
-export const SAVE_TIMEOUT_MS = 8000;
+export const SAVE_TIMEOUT_MS = 25000;
 
 function withTimeout(promise, ms = SAVE_TIMEOUT_MS, label = "Operation") {
   let timeoutId;
   const timeoutPromise = new Promise((_, reject) => {
     timeoutId = setTimeout(() => {
-      reject(new Error(`${label} timed out. Check your connection and try again.`));
+      reject(
+        new Error(
+          `${label} timed out. Check your connection and try again.`
+        )
+      );
     }, ms);
   });
 
@@ -71,7 +75,7 @@ export async function saveSettingsDoc(data, docId = "class9b") {
 export async function saveTeacherPasswordFast(
   newPassword,
   docId = "class9b",
-  fieldName = "teacherPassword"
+  fieldName = "teacherPasscode"
 ) {
   const cleanPassword = String(newPassword ?? "").trim();
   if (!cleanPassword) {
