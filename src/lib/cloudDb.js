@@ -13,7 +13,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 
-export const SAVE_TIMEOUT_MS = 120000;
+export const SAVE_TIMEOUT_MS = 300000;
 
 function withTimeout(promise, ms = SAVE_TIMEOUT_MS, label = "Operation") {
   let timeoutId;
