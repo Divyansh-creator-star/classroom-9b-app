@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import {
@@ -246,22 +246,17 @@ function writeLocalConfig(nextConfig) {
 }
 
 async function fetchSharedCloudPasscodeHash() {
-  try {
-    const docSnap = await getSettingsDoc("class9b");
-    const secret = extractPasscodeSecret(docSnap);
-    if (secret) {
-      sharedCloudPasscodeHash = secret;
-      const localCfg = getClassConfig();
-      if (localCfg.teacherPasscodeHash !== secret) {
-        writeLocalConfig({ ...localCfg, teacherPasscodeHash: secret });
-      }
-      return secret;
+  const docSnap = await getSettingsDoc("class9b");
+  const secret = extractPasscodeSecret(docSnap);
+  if (secret) {
+    sharedCloudPasscodeHash = secret;
+    const localCfg = getClassConfig();
+    if (localCfg.teacherPasscodeHash !== secret) {
+      writeLocalConfig({ ...localCfg, teacherPasscodeHash: secret });
     }
-  } catch {}
-  return (
-    sharedCloudPasscodeHash ||
-    String(getClassConfig()?.teacherPasscodeHash || "").trim()
-  );
+    return secret;
+  }
+  return "";
 }
 
 async function prepareFilesForCloud(rawFiles = []) {
@@ -469,46 +464,46 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
     ).trim(),
   );
   const [checkingCloud, setCheckingCloud] = useState(true);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+  const loadCloudPasscode = useCallback(async (isMountedRef) => {
     setCheckingCloud(true);
+    setCheckFailed(false);
     setError("");
 
-    getSettingsDoc("class9b")
-      .then((docSnap) => {
-        if (!active) return;
-        const secret = extractPasscodeSecret(docSnap);
-        if (secret) {
-          sharedCloudPasscodeHash = secret;
-          const localCfg = getClassConfig();
-          if (localCfg.teacherPasscodeHash !== secret) {
-            writeLocalConfig({ ...localCfg, teacherPasscodeHash: secret });
-          }
-          setCloudHash(secret);
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(
-          err?.message ||
-            "Could not reach cloud class settings. Check connection and Firestore rules.",
-        );
-      })
-      .finally(() => {
-        if (active) setCheckingCloud(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    try {
+      const secret = await fetchSharedCloudPasscodeHash();
+      if (isMountedRef && !isMountedRef.current) return;
+      if (secret) {
+        setCloudHash(secret);
+      }
+    } catch (err) {
+      if (isMountedRef && !isMountedRef.current) return;
+      setCheckFailed(true);
+      setError(
+        err?.message ||
+          "Could not check cloud passcode. Check your connection and try again.",
+      );
+    } finally {
+      if (!isMountedRef || isMountedRef.current) {
+        setCheckingCloud(false);
+      }
+    }
   }, []);
 
-  const isSetup = !cloudHash;
+  useEffect(() => {
+    const mountedRef = { current: true };
+    loadCloudPasscode(mountedRef);
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadCloudPasscode]);
+
+  const isSetup = !cloudHash && !checkFailed;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -517,9 +512,26 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
     setSubmitting(true);
 
     try {
-      const latestHash = (await fetchSharedCloudPasscodeHash()) || cloudHash;
+      let latestHash = cloudHash;
+      try {
+        const fetched = await fetchSharedCloudPasscodeHash();
+        if (fetched) {
+          latestHash = fetched;
+          setCloudHash(fetched);
+          setCheckFailed(false);
+        }
+      } catch (err) {
+        if (!latestHash) {
+          setCheckFailed(true);
+          setError(
+            err?.message ||
+              "Network check timed out. Tap Retry to check cloud settings again.",
+          );
+          return;
+        }
+      }
+
       if (latestHash) {
-        setCloudHash(latestHash);
         const valid = await verifySecret(password, latestHash);
         if (!valid) {
           setError("Incorrect teacher passcode.");
@@ -527,6 +539,13 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         }
         setTeacherUnlocked(true);
         onUnlocked();
+        return;
+      }
+
+      if (checkFailed) {
+        setError(
+          "Could not verify whether a password already exists. Tap Retry first.",
+        );
         return;
       }
 
@@ -555,43 +574,51 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         <h2>
           {checkingCloud
             ? "Checking teacher passcode..."
-            : isSetup
-              ? "Create shared teacher password"
-              : "Enter teacher password"}
+            : checkFailed && !cloudHash
+              ? "Connection check failed"
+              : isSetup
+                ? "Create shared teacher password"
+                : "Enter teacher password"}
         </h2>
         <p>
           {checkingCloud
             ? "Checking cloud class settings..."
-            : isSetup
-              ? "Set one teacher password for this class. Other phones will use this same password."
-              : "Enter your teacher password to open the Teacher Dashboard."}
+            : checkFailed && !cloudHash
+              ? "We could not reach cloud settings in time. Retry before creating a new password."
+              : isSetup
+                ? "Set one teacher password for this class. Other phones will use this same password."
+                : "Enter your teacher password to open the Teacher Dashboard."}
         </p>
 
-        <label>
-          {isSetup ? "New teacher password" : "Teacher password"}
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter password"
-            disabled={checkingCloud || submitting}
-            required
-          />
-        </label>
+        {!checkFailed || cloudHash ? (
+          <>
+            <label>
+              {isSetup ? "New teacher password" : "Teacher password"}
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                disabled={checkingCloud || submitting}
+                required
+              />
+            </label>
 
-        {!checkingCloud && isSetup && (
-          <label>
-            Confirm password
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter password"
-              disabled={submitting}
-              required
-            />
-          </label>
-        )}
+            {!checkingCloud && isSetup && (
+              <label>
+                Confirm password
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  disabled={submitting}
+                  required
+                />
+              </label>
+            )}
+          </>
+        ) : null}
 
         {error && (
           <div className="form-error" role="alert">
@@ -599,14 +626,25 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={checkingCloud || submitting}
-          >
-            {submitting ? "Saving..." : isSetup ? "Save & Open" : "Unlock"}
-          </button>
+        <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+          {checkFailed && !cloudHash ? (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => loadCloudPasscode(null)}
+              disabled={checkingCloud || submitting}
+            >
+              Retry
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={checkingCloud || submitting}
+            >
+              {submitting ? "Saving..." : isSetup ? "Save & Open" : "Unlock"}
+            </button>
+          )}
           {onCancel && (
             <button
               type="button"
@@ -1115,7 +1153,7 @@ export default function TeacherDashboard({
     if (!ensureUnlocked()) return;
     if (!pendingDeleteStudent) return;
 
-    const latestHash = await fetchSharedCloudPasscodeHash();
+    const latestHash = await fetchSharedCloudPasscodeHash().catch(() => "");
     const auth = getTeacherAuth();
     const activeHash = latestHash || auth?.passwordHash;
     if (!activeHash) {
@@ -1264,7 +1302,7 @@ export default function TeacherDashboard({
       }
     }
 
-    const latestHash = await fetchSharedCloudPasscodeHash();
+    const latestHash = await fetchSharedCloudPasscodeHash().catch(() => "");
     const auth = getTeacherAuth();
     const activeHash = latestHash || auth?.passwordHash;
     if (!activeHash) {
@@ -1297,7 +1335,7 @@ export default function TeacherDashboard({
       return setFinalWipeError('Type "DELETE" in capital letters to proceed.');
     }
 
-    const latestHash = await fetchSharedCloudPasscodeHash();
+    const latestHash = await fetchSharedCloudPasscodeHash().catch(() => "");
     const auth = getTeacherAuth();
     const activeHash = latestHash || auth?.passwordHash;
     const validPass = activeHash
