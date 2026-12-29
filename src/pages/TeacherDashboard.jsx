@@ -137,6 +137,23 @@ async function verifySecret(secretInput, storedValue) {
   return constantTimeEqual(candidate, stored);
 }
 
+function extractPasscodeSecret(data) {
+  if (!data || typeof data !== "object") return "";
+  if (
+    typeof data.teacherPasscodeHash === "string" &&
+    data.teacherPasscodeHash.trim()
+  ) {
+    return data.teacherPasscodeHash.trim();
+  }
+  if (
+    typeof data.teacherPasscode === "string" &&
+    data.teacherPasscode.trim()
+  ) {
+    return data.teacherPasscode.trim();
+  }
+  return "";
+}
+
 function validateMediaFiles(files = []) {
   let totalBytes = 0;
   for (const file of files) {
@@ -200,12 +217,7 @@ function normalizeConfig(parsed) {
       : DEFAULT_HOLIDAYS,
     students: cleanStudents,
     teachers: Array.isArray(parsed?.teachers) ? parsed.teachers : [],
-    teacherPasscodeHash:
-      typeof parsed?.teacherPasscodeHash === "string"
-        ? parsed.teacherPasscodeHash
-        : typeof parsed?.teacherPasscode === "string"
-          ? parsed.teacherPasscode
-          : "",
+    teacherPasscodeHash: extractPasscodeSecret(parsed),
   };
 }
 
@@ -236,19 +248,14 @@ function writeLocalConfig(nextConfig) {
 async function fetchSharedCloudPasscodeHash() {
   try {
     const docSnap = await getSettingsDoc("class9b");
-    const hash =
-      typeof docSnap?.teacherPasscodeHash === "string"
-        ? docSnap.teacherPasscodeHash.trim()
-        : typeof docSnap?.teacherPasscode === "string"
-          ? docSnap.teacherPasscode.trim()
-          : "";
-    if (hash) {
-      sharedCloudPasscodeHash = hash;
+    const secret = extractPasscodeSecret(docSnap);
+    if (secret) {
+      sharedCloudPasscodeHash = secret;
       const localCfg = getClassConfig();
-      if (localCfg.teacherPasscodeHash !== hash) {
-        writeLocalConfig({ ...localCfg, teacherPasscodeHash: hash });
+      if (localCfg.teacherPasscodeHash !== secret) {
+        writeLocalConfig({ ...localCfg, teacherPasscodeHash: secret });
       }
-      return hash;
+      return secret;
     }
   } catch {}
   return (
@@ -307,17 +314,19 @@ export function touchTeacherActivity() {
 export async function saveTeacherPassword(password) {
   const cleanCode = String(password || "").trim();
   const passwordHash = await createSecretHash(cleanCode);
+  await saveSettingsDoc(
+    {
+      teacherPasscodeHash: passwordHash,
+      teacherPasscode: passwordHash,
+    },
+    "class9b",
+  );
   sharedCloudPasscodeHash = passwordHash;
   const nextLocal = {
     ...getClassConfig(),
     teacherPasscodeHash: passwordHash,
   };
-  delete nextLocal.teacherPasscode;
   writeLocalConfig(nextLocal);
-  await saveSettingsDoc(
-    { teacherPasscodeHash: passwordHash, teacherPasscode: "" },
-    "class9b",
-  );
   try {
     localStorage.removeItem(TEACHER_AUTH_KEY);
     sessionStorage.setItem(TEACHER_SESSION_KEY, "1");
@@ -467,11 +476,33 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
 
   useEffect(() => {
     let active = true;
-    fetchSharedCloudPasscodeHash().then((hash) => {
-      if (!active) return;
-      if (hash) setCloudHash(hash);
-      setCheckingCloud(false);
-    });
+    setCheckingCloud(true);
+    setError("");
+
+    getSettingsDoc("class9b")
+      .then((docSnap) => {
+        if (!active) return;
+        const secret = extractPasscodeSecret(docSnap);
+        if (secret) {
+          sharedCloudPasscodeHash = secret;
+          const localCfg = getClassConfig();
+          if (localCfg.teacherPasscodeHash !== secret) {
+            writeLocalConfig({ ...localCfg, teacherPasscodeHash: secret });
+          }
+          setCloudHash(secret);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err?.message ||
+            "Could not reach cloud class settings. Check connection and Firestore rules.",
+        );
+      })
+      .finally(() => {
+        if (active) setCheckingCloud(false);
+      });
+
     return () => {
       active = false;
     };
@@ -491,7 +522,8 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         setCloudHash(latestHash);
         const valid = await verifySecret(password, latestHash);
         if (!valid) {
-          return setError("Incorrect teacher passcode.");
+          setError("Incorrect teacher passcode.");
+          return;
         }
         setTeacherUnlocked(true);
         onUnlocked();
@@ -499,13 +531,18 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
       }
 
       if (password.trim().length < 4) {
-        return setError("Choose a teacher password of at least 4 characters.");
+        setError("Choose a teacher password of at least 4 characters.");
+        return;
       }
       if (password !== confirmPassword) {
-        return setError("Passwords do not match.");
+        setError("Passwords do not match.");
+        return;
       }
       await saveTeacherPassword(password.trim());
+      setCloudHash(sharedCloudPasscodeHash);
       onUnlocked();
+    } catch (err) {
+      setError(err?.message || "Could not save teacher password.");
     } finally {
       setSubmitting(false);
     }
