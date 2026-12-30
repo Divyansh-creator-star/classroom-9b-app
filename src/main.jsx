@@ -983,6 +983,335 @@ function EntryCard({
         </div>
       </div>
 
+      <div className=" </button>
+    </div>
+  );
+}
+
+function Icon({ name, size = 19 }) {
+  const paths = {
+    menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+    home: (
+      <>
+        <path d="m3 10 9-7 9 7" />
+        <path d="M5 9v11h14V9M9 20v-6h6v6" />
+      </>
+    ),
+    book: (
+      <>
+        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z" />
+        <path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h8" />
+      </>
+    ),
+    question: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.6 9a2.5 2.5 0 1 1 4.6 1.3c-.9 1.2-2.2 1.5-2.2 3.2M12 17h.01" />
+      </>
+    ),
+    plus: <path d="M12 5v14M5 12h14" />,
+    calendar: (
+      <>
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+      </>
+    ),
+    search: (
+      <>
+        <circle cx="10.8" cy="10.8" r="6.8" />
+        <path d="m16 16 4.5 4.5" />
+      </>
+    ),
+    image: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="8.5" cy="9" r="1.5" />
+        <path d="m21 15-5-5L5 20" />
+      </>
+    ),
+    video: (
+      <>
+        <rect x="3" y="5" width="13" height="14" rx="2" />
+        <path d="m16 10 5-3v10l-5-3z" />
+      </>
+    ),
+    arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+    clock: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </>
+    ),
+    send: (
+      <>
+        <path d="m22 2-7 20-4-9-9-4Z" />
+        <path d="M22 2 11 13" />
+      </>
+    ),
+    close: <path d="m18 6-12 12M6 6l12 12" />,
+    check: <path d="m5 12 4 4L19 6" />,
+    spark: (
+      <>
+        <path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+        <path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />
+      </>
+    ),
+  };
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths[name]}
+    </svg>
+  );
+}
+
+function ProfileAvatar({ profile, className = "" }) {
+  const validPhoto = isValidPhotoUrl(profile?.photo) ? profile.photo : "";
+
+  return validPhoto ? (
+    <img
+      key={validPhoto.slice(0, 48)}
+      className={`profile-avatar-image ${className}`}
+      src={validPhoto}
+      alt={`${sanitizeText(profile?.name, 60) || "Student"} profile`}
+    />
+  ) : (
+    <span className={className}>
+      {(sanitizeText(profile?.name, 60) || "+").slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+function AttachmentPreview({ file }) {
+  const [url, setUrl] = useState("");
+
+  useEffect(() => {
+    if (file?.url && file.url.startsWith("https://")) {
+      setUrl(file.url);
+      return;
+    }
+    if (!file?.blob) return;
+    const objectUrl = URL.createObjectURL(file.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  if (!url) return null;
+  const safeName = sanitizeText(file.name, 120) || "attachment";
+  const isVideo =
+    file.resourceType === "video" || file.type?.startsWith("video/");
+
+  return (
+    <div className="attachment">
+      {isVideo ? (
+        <video src={url} controls preload="metadata" aria-label={safeName} />
+      ) : (
+        <img src={url} alt={safeName} />
+      )}
+      <span>{safeName}</span>
+    </div>
+  );
+}
+
+function EntryCard({
+  entry,
+  profile,
+  isSignedIn,
+  classLabel,
+  onReply,
+  onCopy,
+  onRequireSignIn,
+}) {
+  const [replying, setReplying] = useState(false);
+  const [replyText, setReplyText] = useState("");
+
+  const isDoubt = entry.type === "doubt";
+  const authorName = sanitizeText(entry.name, 60) || "Student";
+  const subjectName = sanitizeText(entry.subject, 40) || "General";
+  const initials = authorName
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const authorPhoto =
+    isSignedIn &&
+    Number(profile?.roll) === Number(entry.roll) &&
+    isValidPhotoUrl(profile?.photo)
+      ? profile.photo
+      : "";
+
+  return (
+    <article className="entry-card">
+      <div className="entry-accent" />
+
+      <div className="entry-top">
+        <span
+          className={`subject-dot ${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+        />
+        <span className="entry-subject">{subjectName}</span>
+        <span className={isDoubt ? "type-pill doubt-pill" : "type-pill"}>
+          {isDoubt ? "QUESTION" : "CLASSWORK"}
+        </span>
+        {isSignedIn && (
+          <span className="entry-time">{relativeTime(entry.time)}</span>
+        )}
+      </div>
+
+      <div className="entry-main">
+        {authorPhoto ? (
+          <img
+            className="entry-avatar profile-avatar-image"
+            src={authorPhoto}
+            alt={`${authorName} avatar`}
+          />
+        ) : (
+          <div className={`entry-avatar avatar-${Number(entry.roll) % 5 || 0}`}>
+            {isSignedIn ? initials : "•"}
+          </div>
+        )}
+
+        <div className="entry-content">
+          <div className="entry-author">
+            <strong>{isSignedIn ? authorName : "Class member"}</strong>
+            <span>
+              {isSignedIn
+                ? entry.roll === "T"
+                  ? `Teacher · ${classLabel}`
+                  : `${classLabel} · Roll no. ${sanitizeText(String(entry.roll ?? ""), 5)}`
+                : `${classLabel} · Sign in to view details`}
+            </span>
+          </div>
+
+          <h3>
+            {isSignedIn
+              ? sanitizeText(entry.title, 120)
+              : `${subjectName} ${isDoubt ? "question" : "classwork"} post`}
+          </h3>
+
+          {isSignedIn ? (
+            <>
+              <p>{sanitizeText(entry.body, 2000)}</p>
+
+              {entry.files?.length > 0 && (
+                <div className="attachment-grid">
+                  {entry.files.map((file, index) => (
+                    <AttachmentPreview
+                      file={file}
+                      key={`${safeKey(file?.name)}-${index}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {isDoubt && (
+                <div className="reply-area">
+                  {entry.replies?.map((reply, i) => {
+                    const replyPhoto =
+                      Number(profile?.roll) === Number(reply.roll) &&
+                      isValidPhotoUrl(profile?.photo)
+                        ? profile.photo
+                        : "";
+
+                    return (
+                      <div className="reply-item" key={i}>
+                        {replyPhoto ? (
+                          <img
+                            className="reply-avatar profile-avatar-image"
+                            src={replyPhoto}
+                            alt={`${sanitizeText(reply.name, 40) || "Classmate"} avatar`}
+                          />
+                        ) : (
+                          <span className="reply-avatar">
+                            {(sanitizeText(reply.name, 40) || "C")
+                              .slice(0, 1)
+                              .toUpperCase()}
+                          </span>
+                        )}
+                        <div>
+                          <strong>
+                            {sanitizeText(reply.name, 60)}
+                            <small>
+                              {classLabel} · Roll{" "}
+                              {sanitizeText(String(reply.roll ?? "—"), 5)}
+                            </small>
+                          </strong>
+                          <p>{sanitizeText(reply.text, 1000)}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {replying ? (
+                    <form
+                      className="reply-form"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const cleanReply = sanitizeText(replyText, 1000).trim();
+                        if (!cleanReply) return;
+                        await onReply({
+                          name: sanitizeText(profile?.name, 60) || "Classmate",
+                          roll: profile?.roll || "—",
+                          class: classLabel,
+                          photo: isValidPhotoUrl(profile?.photo)
+                            ? profile.photo
+                            : "",
+                          text: cleanReply,
+                        });
+                        setReplyText("");
+                        setReplying(false);
+                      }}
+                    >
+                      <input
+                        aria-label="Write a reply"
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Write a helpful reply..."
+                        maxLength={1000}
+                        autoFocus
+                      />
+                      <button aria-label="Send reply" type="submit">
+                        <Icon name="send" size={16} />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      className="reply-button"
+                      onClick={() => setReplying(true)}
+                    >
+                      <Icon name="plus" size={14} /> Add an answer
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="teacher-muted">
+              Sign in with your student roll number and password to read post
+              titles, notes, attachments, and replies.{" "}
+              <button
+                type="button"
+                className="text-button"
+                onClick={onRequireSignIn}
+              >
+                Sign in
+              </button>
+            </p>
+          )}
+        </div>
+      </div>
+
       <div className="entry-footer">
         <span>
           <span className="footer-check">
