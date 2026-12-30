@@ -318,18 +318,6 @@ function relativeTime(timestamp) {
   });
 }
 
-function LockedNotice({ title, description, onSignIn }) {
-  return (
-    <div className="empty-state">
-      <strong>{title}</strong>
-      <span>{description}</span>
-      <button type="button" className="primary-button rgb-pill" onClick={onSignIn}>
-        Sign in with student account
-      </button>
-    </div>
-  );
-}
-
 function Icon({ name, size = 19 }) {
   const icons = {
     menu: (
@@ -621,15 +609,7 @@ function AttachmentPreview({ file }) {
   );
 }
 
-function EntryCard({
-  entry,
-  profile,
-  isSignedIn,
-  classLabel,
-  onReply,
-  onCopy,
-  onRequireSignIn,
-}) {
+function EntryCard({ entry, profile, classLabel, onReply, onCopy }) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState("");
 
@@ -644,7 +624,6 @@ function EntryCard({
     .toUpperCase();
 
   const authorPhoto =
-    isSignedIn &&
     Number(profile?.roll) === Number(entry.roll) &&
     isValidPhotoUrl(profile?.photo)
       ? profile.photo
@@ -662,9 +641,7 @@ function EntryCard({
         <span className={isDoubt ? "type-pill doubt-pill" : "type-pill"}>
           {isDoubt ? "QUESTION" : "CLASSWORK"}
         </span>
-        {isSignedIn && (
-          <span className="entry-time">{relativeTime(entry.time)}</span>
-        )}
+        <span className="entry-time">{relativeTime(entry.time)}</span>
       </div>
 
       <div className="entry-main">
@@ -676,136 +653,113 @@ function EntryCard({
           />
         ) : (
           <div className={`entry-avatar avatar-${Number(entry.roll) % 5 || 0}`}>
-            {isSignedIn ? initials : "•"}
+            {initials}
           </div>
         )}
 
         <div className="entry-content">
           <div className="entry-author">
-            <strong>{isSignedIn ? authorName : "Class member"}</strong>
+            <strong>{authorName}</strong>
             <span>
-              {isSignedIn
-                ? entry.roll === "T"
-                  ? `Teacher · ${classLabel}`
-                  : `${classLabel} · Roll no. ${sanitizeText(String(entry.roll ?? ""), 5)}`
-                : `${classLabel} · Sign in to view details`}
+              {entry.roll === "T"
+                ? `Teacher · ${classLabel}`
+                : `${classLabel} · Roll no. ${sanitizeText(String(entry.roll ?? ""), 5)}`}
             </span>
           </div>
 
-          <h3>
-            {isSignedIn
-              ? sanitizeText(entry.title, 120)
-              : `${subjectName} ${isDoubt ? "question" : "classwork"} post`}
-          </h3>
+          <h3>{sanitizeText(entry.title, 120)}</h3>
+          <p>{sanitizeText(entry.body, 2000)}</p>
 
-          {isSignedIn ? (
-            <>
-              <p>{sanitizeText(entry.body, 2000)}</p>
+          {entry.files?.length > 0 && (
+            <div className="attachment-grid">
+              {entry.files.map((file, index) => (
+                <AttachmentPreview
+                  file={file}
+                  key={`${safeKey(file?.name)}-${index}`}
+                />
+              ))}
+            </div>
+          )}
 
-              {entry.files?.length > 0 && (
-                <div className="attachment-grid">
-                  {entry.files.map((file, index) => (
-                    <AttachmentPreview
-                      file={file}
-                      key={`${safeKey(file?.name)}-${index}`}
-                    />
-                  ))}
-                </div>
-              )}
+          {isDoubt && (
+            <div className="reply-area">
+              {entry.replies?.map((reply, i) => {
+                const replyPhoto =
+                  Number(profile?.roll) === Number(reply.roll) &&
+                  isValidPhotoUrl(profile?.photo)
+                    ? profile.photo
+                    : "";
 
-              {isDoubt && (
-                <div className="reply-area">
-                  {entry.replies?.map((reply, i) => {
-                    const replyPhoto =
-                      Number(profile?.roll) === Number(reply.roll) &&
-                      isValidPhotoUrl(profile?.photo)
-                        ? profile.photo
-                        : "";
-
-                    return (
-                      <div className="reply-item" key={i}>
-                        {replyPhoto ? (
-                          <img
-                            className="reply-avatar profile-avatar-image"
-                            src={replyPhoto}
-                            alt={`${sanitizeText(reply.name, 40) || "Classmate"} avatar`}
-                          />
-                        ) : (
-                          <span className="reply-avatar">
-                            {(sanitizeText(reply.name, 40) || "C")
-                              .slice(0, 1)
-                              .toUpperCase()}
-                          </span>
-                        )}
-                        <div>
-                          <strong>
-                            {sanitizeText(reply.name, 60)}
-                            <small>
-                              {classLabel} · Roll{" "}
-                              {sanitizeText(String(reply.roll ?? "—"), 5)}
-                            </small>
-                          </strong>
-                          <p>{sanitizeText(reply.text, 1000)}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {replying ? (
-                    <form
-                      className="reply-form"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        const cleanReply = sanitizeText(replyText, 1000).trim();
-                        if (!cleanReply) return;
-                        await onReply({
-                          name: sanitizeText(profile?.name, 60) || "Classmate",
-                          roll: profile?.roll || "—",
-                          class: classLabel,
-                          photo: isValidPhotoUrl(profile?.photo)
-                            ? profile.photo
-                            : "",
-                          text: cleanReply,
-                        });
-                        setReplyText("");
-                        setReplying(false);
-                      }}
-                    >
-                      <input
-                        aria-label="Write a reply"
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Write a helpful reply..."
-                        maxLength={1000}
-                        autoFocus
+                return (
+                  <div className="reply-item" key={i}>
+                    {replyPhoto ? (
+                      <img
+                        className="reply-avatar profile-avatar-image"
+                        src={replyPhoto}
+                        alt={`${sanitizeText(reply.name, 40) || "Classmate"} avatar`}
                       />
-                      <button aria-label="Send reply" type="submit">
-                        <Icon name="send" size={16} />
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      className="reply-button"
-                      onClick={() => setReplying(true)}
-                    >
-                      <Icon name="plus" size={14} /> Add an answer
-                    </button>
-                  )}
-                </div>
+                    ) : (
+                      <span className="reply-avatar">
+                        {(sanitizeText(reply.name, 40) || "C")
+                          .slice(0, 1)
+                          .toUpperCase()}
+                      </span>
+                    )}
+                    <div>
+                      <strong>
+                        {sanitizeText(reply.name, 60)}
+                        <small>
+                          {classLabel} · Roll{" "}
+                          {sanitizeText(String(reply.roll ?? "—"), 5)}
+                        </small>
+                      </strong>
+                      <p>{sanitizeText(reply.text, 1000)}</p>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {replying ? (
+                <form
+                  className="reply-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const cleanReply = sanitizeText(replyText, 1000).trim();
+                    if (!cleanReply) return;
+                    await onReply({
+                      name: sanitizeText(profile?.name, 60) || "Classmate",
+                      roll: profile?.roll || "—",
+                      class: classLabel,
+                      photo: isValidPhotoUrl(profile?.photo)
+                        ? profile.photo
+                        : "",
+                      text: cleanReply,
+                    });
+                    setReplyText("");
+                    setReplying(false);
+                  }}
+                >
+                  <input
+                    aria-label="Write a reply"
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Write a helpful reply..."
+                    maxLength={1000}
+                    autoFocus
+                  />
+                  <button aria-label="Send reply" type="submit">
+                    <Icon name="send" size={16} />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  className="reply-button"
+                  onClick={() => setReplying(true)}
+                >
+                  <Icon name="plus" size={14} /> Add an answer
+                </button>
               )}
-            </>
-          ) : (
-            <p className="teacher-muted">
-              Sign in with your student roll number and password to read post
-              titles, notes, attachments, and replies.{" "}
-              <button
-                type="button"
-                className="text-button"
-                onClick={onRequireSignIn}
-              >
-                Sign in
-              </button>
-            </p>
+            </div>
           )}
         </div>
       </div>
@@ -818,7 +772,7 @@ function EntryCard({
           Shared with {classLabel}
         </span>
 
-        {isSignedIn && !isDoubt && (
+        {!isDoubt && (
           <button
             onClick={() => {
               const text = `${sanitizeText(entry.title, 120)} — ${sanitizeText(entry.body, 2000)}`;
@@ -840,8 +794,10 @@ function ProfileModal({
   classLabel,
   totalStudents = 40,
   registeredStudents = [],
+  standalone = false,
   onSave,
   onClose,
+  onSwitchToTeacher,
 }) {
   const existingSession = getActiveStudentSession();
   const [name, setName] = useState(profile?.name || "");
@@ -974,14 +930,16 @@ function ProfileModal({
           }
         }}
       >
-        <button
-          type="button"
-          className="modal-close"
-          onClick={onClose}
-          aria-label="Close"
-        >
-          <Icon name="close" />
-        </button>
+        {!standalone && onClose && (
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <Icon name="close" />
+          </button>
+        )}
 
         <span className="eyebrow">YOUR {classLabel.toUpperCase()} PROFILE</span>
         <h2 className="rgb-text">
@@ -1106,6 +1064,16 @@ function ProfileModal({
           {verifying ? "Signing in..." : "Save & sign in"}{" "}
           <Icon name="arrow" size={16} />
         </button>
+
+        {onSwitchToTeacher && (
+          <button
+            type="button"
+            className="teacher-secondary-btn modal-submit"
+            onClick={onSwitchToTeacher}
+          >
+            Switch to Teacher Dashboard
+          </button>
+        )}
       </form>
     </div>
   );
@@ -1114,12 +1082,10 @@ function ProfileModal({
 function TeacherCornerPanel({
   teachers = [],
   subjects = DEFAULT_SUBJECT_LIST,
-  isSignedIn = false,
   canManageSubjects = false,
   onOpenTeacherMode,
   onAddSubject,
   onRemoveSubject,
-  onRequireSignIn,
 }) {
   const [filter, setFilter] = useState("");
   const [newSubject, setNewSubject] = useState("");
@@ -1182,77 +1148,67 @@ function TeacherCornerPanel({
                 className="text-button"
                 onClick={onOpenTeacherMode}
               >
-                Teacher login
+                Switch to Teacher Dashboard
               </button>
             )}
           </div>
         )}
       </div>
 
-      {!isSignedIn ? (
-        <LockedNotice
-          title="Sign in to view teacher contact details"
-          description="Subject names are shown above; sign in with your student account to view teacher directory contacts."
-          onSignIn={onRequireSignIn}
-        />
-      ) : (
-        <>
-          <div className="feed-tools">
-            <label className="search-box">
-              <Icon name="search" size={17} />
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search teacher or subject..."
-                maxLength={80}
-              />
-            </label>
-          </div>
+      <div className="feed-tools">
+        <label className="search-box">
+          <Icon name="search" size={17} />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Search teacher or subject..."
+            maxLength={80}
+          />
+        </label>
+      </div>
 
-          {filtered.length === 0 ? (
-            <div className="empty-state">
-              <strong>No teacher contacts listed yet.</strong>
-              <span>
-                Only the teacher can add teacher contact details from the
-                Teacher Dashboard.
-              </span>
-            </div>
-          ) : (
-            filtered.map((tch, idx) => {
-              const tName = sanitizeText(tch.name, 60) || "Teacher";
-              const phoneHref = sanitizePhoneHref(tch.mobile);
-              return (
-                <article className="entry-card" key={safeKey(tch.id) || idx}>
-                  <div className="entry-main">
-                    <div className="entry-avatar avatar-1">
-                      {tName
-                        .split(" ")
-                        .map((p) => p[0])
-                        .join("")
-                        .slice(0, 2)
-                        .toUpperCase()}
-                    </div>
-                    <div className="entry-content">
-                      <div className="entry-author">
-                        <strong>{tName}</strong>
-                        <span>{sanitizeText(tch.subject, 50)}</span>
-                      </div>
-                      <p>
-                        Contact mobile:{" "}
-                        {phoneHref ? (
-                          <a href={phoneHref}>{sanitizeText(tch.mobile, 20)}</a>
-                        ) : (
-                          <span>Not listed</span>
-                        )}
-                      </p>
-                      {tch.note && <p>{sanitizeText(tch.note, 200)}</p>}
-                    </div>
+      {filtered.length === 0 ? (
+        <div className="empty-state">
+          <strong>No teacher contacts listed yet.</strong>
+          <span>
+            Only the teacher can add teacher contact details from the Teacher
+            Dashboard.
+          </span>
+        </div>
+      ) : (
+        filtered.map((tch, idx) => {
+          const tName = sanitizeText(tch.name, 60) || "Teacher";
+          const phoneHref = sanitizePhoneHref(tch.mobile);
+          return (
+            <article className="entry-card" key={safeKey(tch.id) || idx}>
+              <div className="entry-main">
+                <div className="entry-avatar avatar-1">
+                  {tName
+                    .split(" ")
+                    .map((p) => p[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </div>
+                <div className="entry-content">
+                  <div className="entry-author">
+                    <strong>{tName}</strong>
+                    <span>{sanitizeText(tch.subject, 50)}</span>
                   </div>
-                </article>
-              );
-            })
-          )}
-        </>
+                  <p>
+                    Contact mobile:{" "}
+                    {phoneHref ? (
+                      <a href={phoneHref}>{sanitizeText(tch.mobile, 20)}</a>
+                    ) : (
+                      <span>Not listed</span>
+                    )}
+                  </p>
+                  {tch.note && <p>{sanitizeText(tch.note, 200)}</p>}
+                </div>
+              </div>
+            </article>
+          );
+        })
       )}
     </div>
   );
@@ -1327,18 +1283,10 @@ function DatesCalendar({ holidays = DEFAULT_HOLIDAYS }) {
   );
 }
 
-function ClassmatesPanel({
-  students = [],
-  profile,
-  isSignedIn = false,
-  classLabel,
-  onConnect,
-  onRequireSignIn,
-}) {
+function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
   const [filter, setFilter] = useState("");
 
   const roster = useMemo(() => {
-    if (!isSignedIn) return [];
     const list = [...students];
     if (
       profile?.name &&
@@ -1348,23 +1296,13 @@ function ClassmatesPanel({
       list.push(profile);
     }
     return list.sort((a, b) => Number(a.roll) - Number(b.roll));
-  }, [students, profile, isSignedIn]);
+  }, [students, profile]);
 
   const filtered = roster.filter((st) =>
     `${sanitizeText(st.name, 60)} ${Number(st.roll) || ""} ${classLabel}`
       .toLowerCase()
       .includes(sanitizeText(filter, 80).trim().toLowerCase()),
   );
-
-  if (!isSignedIn) {
-    return (
-      <LockedNotice
-        title="Sign in to view classmates"
-        description={`Sign in with your student account to browse the ${classLabel} roster and open group chat.`}
-        onSignIn={onRequireSignIn}
-      />
-    );
-  }
 
   return (
     <div className="entry-list">
@@ -1447,10 +1385,8 @@ function ClassmatesPanel({
 function GroupChatPanel({
   messages,
   profile,
-  isSignedIn = false,
   classLabel,
   onSendMessage,
-  onRequireSignIn,
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]);
@@ -1458,23 +1394,11 @@ function GroupChatPanel({
   const [sending, setSending] = useState(false);
   const fileRef = useRef(null);
 
-  if (!isSignedIn) {
-    return (
-      <LockedNotice
-        title="Sign in to view and send group chat messages"
-        description={`Group chat messages are visible to signed-in ${classLabel} students.`}
-        onSignIn={onRequireSignIn}
-      />
-    );
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
     if (sending) return;
     if (!profile?.name || !profile?.roll) {
-      return setError(
-        "Sign in to your student profile first to send messages.",
-      );
+      return setError("Sign in to your student profile first to send messages.");
     }
     const cleanText = sanitizeText(text, 1000).trim();
     const mediaErr = validateMediaFiles(files);
@@ -1647,7 +1571,6 @@ function Composer({
   subjects = DEFAULT_SUBJECT_LIST,
   onClose,
   onSave,
-  onNeedProfile,
 }) {
   const effectiveSubjects = subjects.length > 0 ? subjects : ["General"];
   const [subject, setSubject] = useState(effectiveSubjects[0]);
@@ -1669,7 +1592,7 @@ function Composer({
   async function submit(e) {
     e.preventDefault();
     if (saving) return;
-    if (!profile || !profile.name || !profile.roll) return onNeedProfile();
+    if (!profile || !profile.name || !profile.roll) return;
     const cleanTitle = sanitizeText(title, 100).trim();
     const cleanBody = sanitizeText(body, 2000).trim();
     if (cleanTitle.length < 3) {
@@ -2010,6 +1933,14 @@ function App({ onOpenTeacherMode }) {
     };
   }, []);
 
+  function handleStudentSignOut() {
+    persistStudentSession(null, false);
+    setProfile(null);
+    setShowProfile(false);
+    setDrawerOpen(false);
+    setToast("Signed out.");
+  }
+
   function updateSubjects(nextSubjects) {
     if (!isTeacherUnlocked()) {
       return setToast("Only a teacher can change subjects.");
@@ -2146,21 +2077,14 @@ function App({ onOpenTeacherMode }) {
         page === "doubts" ? entry.type === "doubt" : entry.type === "work";
       const matchesSubject =
         subject === "All subjects" || entry.subject === subject;
-      if (!isSignedIn) {
-        return matchesPage && matchesSubject && !cleanQuery;
-      }
       const text =
         `${entry.title} ${entry.body} ${entry.subject} ${entry.name}`.toLowerCase();
       return matchesPage && matchesSubject && text.includes(cleanQuery);
     });
-  }, [entries, page, subject, query, isSignedIn]);
+  }, [entries, page, subject, query]);
 
   async function addEntry(entry) {
-    if (!isSignedIn) {
-      setShowComposer(false);
-      setShowProfile(true);
-      return;
-    }
+    if (!isSignedIn) return;
     const mediaErr = validateMediaFiles(entry.files);
     if (mediaErr) {
       setToast(mediaErr);
@@ -2193,10 +2117,7 @@ function App({ onOpenTeacherMode }) {
   }
 
   async function handleSendChat(msg) {
-    if (!isSignedIn) {
-      setShowProfile(true);
-      return;
-    }
+    if (!isSignedIn) return;
     const mediaErr = validateMediaFiles(msg.files);
     if (mediaErr) {
       setToast(mediaErr);
@@ -2221,12 +2142,55 @@ function App({ onOpenTeacherMode }) {
   }
 
   function openComposer(type) {
-    if (!isSignedIn) {
-      setShowProfile(true);
-      return;
-    }
+    if (!isSignedIn) return;
     setComposeType(type);
     setShowComposer(true);
+  }
+
+  if (!isSignedIn) {
+    return (
+      <>
+        <ProfileModal
+          standalone
+          profile={profile}
+          classLabel={classLabel}
+          totalStudents={totalStudents}
+          registeredStudents={config.students || []}
+          onSave={(value) => {
+            const nextProfile = {
+              name: sanitizeText(value.name, 60),
+              roll: Number(value.roll) || "",
+              class: classLabel,
+              alternateMobile: sanitizeText(value.alternateMobile, 15),
+              photo: isValidPhotoUrl(value.photo) ? value.photo : "",
+              keepSignedIn: Boolean(value.keepSignedIn),
+            };
+            try {
+              localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+              setProfile(nextProfile);
+              setToast(`You're signed in to SpectrumD (${classLabel})!`);
+            } catch {
+              try {
+                const withoutPhoto = { ...nextProfile, photo: "" };
+                localStorage.setItem(PROFILE_KEY, JSON.stringify(withoutPhoto));
+                setProfile(withoutPhoto);
+                setToast("Signed in, though the picture was too large.");
+              } catch {
+                setToast("Could not save profile in browser storage.");
+              }
+            }
+          }}
+          onSwitchToTeacher={onOpenTeacherMode}
+        />
+
+        {toast && (
+          <div className="toast rgb-border" role="status">
+            <Icon name="check" size={17} />
+            {toast}
+          </div>
+        )}
+      </>
+    );
   }
 
   const dateText = TODAY.toLocaleDateString("en-IN", {
@@ -2273,15 +2237,9 @@ function App({ onOpenTeacherMode }) {
 
             <div className="drawer-profile-card">
               <ProfileAvatar profile={profile} className="profile-avatar" />
-              <strong>
-                {isSignedIn
-                  ? `${profile.name} · Roll ${profile.roll}`
-                  : "Student Profile"}
-              </strong>
+              <strong>{`${profile.name} · Roll ${profile.roll}`}</strong>
               <small>
-                {isSignedIn
-                  ? `${classLabel} · ${profile.keepSignedIn ? "Kept signed in" : "Session login"}`
-                  : "Signed out (limited view)"}
+                {`${classLabel} · ${profile.keepSignedIn ? "Kept signed in" : "Session login"}`}
               </small>
               <button
                 type="button"
@@ -2291,7 +2249,14 @@ function App({ onOpenTeacherMode }) {
                   setShowProfile(true);
                 }}
               >
-                {isSignedIn ? "Edit profile" : "Student login"}
+                Edit profile
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={handleStudentSignOut}
+              >
+                Sign out
               </button>
             </div>
 
@@ -2316,24 +2281,21 @@ function App({ onOpenTeacherMode }) {
                 className="nav-item"
                 onClick={() => navigateTo("history")}
               >
-                <Icon name="book" /> Work archive (
-                {isSignedIn ? workEntries.length : "🔒"})
+                <Icon name="book" /> Work archive ({workEntries.length})
               </button>
               <button
                 type="button"
                 className="nav-item"
                 onClick={() => navigateTo("doubts")}
               >
-                <Icon name="question" /> Doubt corner (
-                {isSignedIn ? doubtEntries.length : "🔒"})
+                <Icon name="question" /> Doubt corner ({doubtEntries.length})
               </button>
               <button
                 type="button"
                 className="nav-item"
                 onClick={() => navigateTo("chat")}
               >
-                <Icon name="send" /> Group chat (
-                {isSignedIn ? chatMessages.length : "🔒"})
+                <Icon name="send" /> Group chat ({chatMessages.length})
               </button>
               <button
                 type="button"
@@ -2365,7 +2327,7 @@ function App({ onOpenTeacherMode }) {
                     onOpenTeacherMode();
                   }}
                 >
-                  Teacher dashboard
+                  Switch to Teacher Dashboard
                 </button>
               )}
             </nav>
@@ -2416,9 +2378,7 @@ function App({ onOpenTeacherMode }) {
             }}
           >
             <Icon name="book" /> Work archive
-            <span className="nav-count">
-              {isSignedIn ? workEntries.length : "🔒"}
-            </span>
+            <span className="nav-count">{workEntries.length}</span>
           </button>
 
           <button
@@ -2429,9 +2389,7 @@ function App({ onOpenTeacherMode }) {
             }}
           >
             <Icon name="question" /> Doubt corner
-            <span className="nav-count">
-              {isSignedIn ? doubtEntries.length : "🔒"}
-            </span>
+            <span className="nav-count">{doubtEntries.length}</span>
           </button>
 
           <button
@@ -2439,9 +2397,7 @@ function App({ onOpenTeacherMode }) {
             onClick={() => setPage("chat")}
           >
             <Icon name="send" /> Group chat
-            <span className="nav-count">
-              {isSignedIn ? chatMessages.length : "🔒"}
-            </span>
+            <span className="nav-count">{chatMessages.length}</span>
           </button>
 
           <button
@@ -2489,33 +2445,28 @@ function App({ onOpenTeacherMode }) {
             </div>
           </div>
 
-          {isSignedIn ? (
-            <button
-              className="profile-chip"
-              onClick={() => setShowProfile(true)}
-              title="Edit your student profile"
-            >
-              <ProfileAvatar profile={profile} className="profile-avatar" />
-              <span className="profile-text">
-                <b>{profile.name}</b>
-                <small>
-                  {classLabel} · Roll no. {profile.roll}
-                </small>
-              </span>
-              <span className="profile-edit">Edit</span>
-            </button>
-          ) : (
-            <button
-              className="profile-chip"
-              onClick={() => setShowProfile(true)}
-            >
-              <span className="profile-avatar">+</span>
-              <span className="profile-text">
-                <b>Student sign in</b>
-                <small>Roll no. &amp; password</small>
-              </span>
-            </button>
-          )}
+          <button
+            className="profile-chip"
+            onClick={() => setShowProfile(true)}
+            title="Edit your student profile"
+          >
+            <ProfileAvatar profile={profile} className="profile-avatar" />
+            <span className="profile-text">
+              <b>{profile.name}</b>
+              <small>
+                {classLabel} · Roll no. {profile.roll}
+              </small>
+            </span>
+            <span className="profile-edit">Edit</span>
+          </button>
+
+          <button
+            type="button"
+            className="nav-item"
+            onClick={handleStudentSignOut}
+          >
+            Sign out
+          </button>
 
           {onOpenTeacherMode && (
             <button
@@ -2523,7 +2474,7 @@ function App({ onOpenTeacherMode }) {
               className="nav-item"
               onClick={onOpenTeacherMode}
             >
-              Teacher dashboard
+              Switch to Teacher Dashboard
             </button>
           )}
         </div>
@@ -2563,24 +2514,6 @@ function App({ onOpenTeacherMode }) {
         </header>
 
         <div className={`page-wrap ${page === "dates" ? "dates-page" : ""}`}>
-          {!isSignedIn && (
-            <div className="calendar-privacy rgb-border" role="status">
-              <Icon name="spark" size={18} />
-              <span>
-                Limited preview mode: sign in with your student roll number and
-                password to view full posts, replies, classmates, and group
-                chat.
-              </span>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setShowProfile(true)}
-              >
-                Sign in
-              </button>
-            </div>
-          )}
-
           {page === "dates" && (
             <>
               <section className="subpage-heading">
@@ -2621,12 +2554,10 @@ function App({ onOpenTeacherMode }) {
               <TeacherCornerPanel
                 teachers={config.teachers || []}
                 subjects={subjects}
-                isSignedIn={isSignedIn}
                 canManageSubjects={canManageSubjects}
                 onOpenTeacherMode={onOpenTeacherMode}
                 onAddSubject={handleAddSubject}
                 onRemoveSubject={handleRemoveSubject}
-                onRequireSignIn={() => setShowProfile(true)}
               />
             </>
           )}
@@ -2651,10 +2582,8 @@ function App({ onOpenTeacherMode }) {
               <ClassmatesPanel
                 students={config.students || []}
                 profile={profile}
-                isSignedIn={isSignedIn}
                 classLabel={classLabel}
                 onConnect={() => setPage("chat")}
-                onRequireSignIn={() => setShowProfile(true)}
               />
             </>
           )}
@@ -2679,10 +2608,8 @@ function App({ onOpenTeacherMode }) {
               <GroupChatPanel
                 messages={chatMessages}
                 profile={profile}
-                isSignedIn={isSignedIn}
                 classLabel={classLabel}
                 onSendMessage={handleSendChat}
-                onRequireSignIn={() => setShowProfile(true)}
               />
             </>
           )}
@@ -2703,9 +2630,7 @@ function App({ onOpenTeacherMode }) {
                         <h1>
                           Good to see you,{" "}
                           <span className="rgb-text">
-                            {isSignedIn
-                              ? sanitizeText(profile?.name, 60).split(" ")[0]
-                              : "class"}
+                            {sanitizeText(profile?.name, 60).split(" ")[0]}
                           </span>
                           <span className="wave">.</span>
                         </h1>
@@ -2719,8 +2644,7 @@ function App({ onOpenTeacherMode }) {
                         className="primary-button rgb-pill"
                         onClick={() => openComposer("work")}
                       >
-                        <Icon name="plus" />{" "}
-                        {isSignedIn ? "Share today's work" : "Sign in to post"}
+                        <Icon name="plus" /> Share today's work
                       </button>
                     </section>
 
@@ -2800,13 +2724,11 @@ function App({ onOpenTeacherMode }) {
                         <div>
                           <small>WORK SHARED</small>
                           <strong>
-                            {isSignedIn ? workEntries.length : "🔒"}
-                            {isSignedIn && <span> posts</span>}
+                            {workEntries.length}
+                            <span> posts</span>
                           </strong>
                         </div>
-                        <span className="stat-note">
-                          {isSignedIn ? "from your class" : "sign in to view"}
-                        </span>
+                        <span className="stat-note">from your class</span>
                       </div>
 
                       <div className="stat-card rgb-border">
@@ -2816,15 +2738,11 @@ function App({ onOpenTeacherMode }) {
                         <div>
                           <small>OPEN DOUBTS</small>
                           <strong>
-                            {isSignedIn ? doubtEntries.length : "🔒"}
-                            {isSignedIn && <span> questions</span>}
+                            {doubtEntries.length}
+                            <span> questions</span>
                           </strong>
                         </div>
-                        <span className="stat-note">
-                          {isSignedIn
-                            ? "ask without hesitation"
-                            : "sign in to view"}
-                        </span>
+                        <span className="stat-note">ask without hesitation</span>
                       </div>
 
                       <div className="stat-card rgb-border">
@@ -2834,16 +2752,10 @@ function App({ onOpenTeacherMode }) {
                         <div>
                           <small>YOUR TURN</small>
                           <strong>
-                            {isSignedIn
-                              ? `Roll ${String(profile.roll).padStart(2, "0")}`
-                              : "Sign in"}
+                            {`Roll ${String(profile.roll).padStart(2, "0")}`}
                           </strong>
                         </div>
-                        <span className="stat-note">
-                          {isSignedIn
-                            ? "in the class rotation"
-                            : "to see your roll"}
-                        </span>
+                        <span className="stat-note">in the class rotation</span>
                       </div>
                     </section>
                   </>
@@ -2876,11 +2788,9 @@ function App({ onOpenTeacherMode }) {
                       }
                     >
                       <Icon name="plus" />
-                      {!isSignedIn
-                        ? "Sign in to post"
-                        : page === "doubts"
-                          ? "Ask a doubt"
-                          : "Share today's work"}
+                      {page === "doubts"
+                        ? "Ask a doubt"
+                        : "Share today's work"}
                     </button>
                   </section>
                 )}
@@ -2902,11 +2812,9 @@ function App({ onOpenTeacherMode }) {
                             ? "The classwork archive"
                             : `Latest from ${classLabel}`}
                         <span className="heading-count">
-                          {isSignedIn
-                            ? page === "doubts"
-                              ? doubtEntries.length
-                              : workEntries.length
-                            : "🔒"}
+                          {page === "doubts"
+                            ? doubtEntries.length
+                            : workEntries.length}
                         </span>
                       </h2>
                     </div>
@@ -2940,20 +2848,18 @@ function App({ onOpenTeacherMode }) {
                       ))}
                     </div>
 
-                    {isSignedIn && (
-                      <label className="search-box">
-                        <Icon name="search" size={17} />
-                        <input
-                          ref={searchInputRef}
-                          aria-label="Search class posts"
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                          placeholder="Search posts"
-                          maxLength={80}
-                        />
-                        <kbd>Ctrl K</kbd>
-                      </label>
-                    )}
+                    <label className="search-box">
+                      <Icon name="search" size={17} />
+                      <input
+                        ref={searchInputRef}
+                        aria-label="Search class posts"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder="Search posts"
+                        maxLength={80}
+                      />
+                      <kbd>Ctrl K</kbd>
+                    </label>
                   </div>
 
                   <div className="entry-list">
@@ -2961,27 +2867,15 @@ function App({ onOpenTeacherMode }) {
                       <div className="empty-state">
                         Loading your class board...
                       </div>
-                    ) : !isSignedIn ? (
-                      <LockedNotice
-                        title={`Sign in to view ${classLabel} board posts`}
-                        description="Subject tabs and rotation details are visible; sign in with your student roll number and password to read full posts and replies."
-                        onSignIn={() => setShowProfile(true)}
-                      />
                     ) : visibleEntries.length ? (
                       visibleEntries.map((entry) => (
                         <EntryCard
                           key={safeKey(entry.id)}
                           entry={entry}
                           profile={profile}
-                          isSignedIn={isSignedIn}
                           classLabel={classLabel}
                           onCopy={() => setToast("Copied post details!")}
-                          onRequireSignIn={() => setShowProfile(true)}
                           onReply={async (reply) => {
-                            if (!isSignedIn) {
-                              setShowProfile(true);
-                              return;
-                            }
                             try {
                               const nextReplies = [
                                 ...(entry.replies || []),
@@ -3165,10 +3059,6 @@ function App({ onOpenTeacherMode }) {
           subjects={subjects}
           onClose={() => setShowComposer(false)}
           onSave={addEntry}
-          onNeedProfile={() => {
-            setShowComposer(false);
-            setShowProfile(true);
-          }}
         />
       )}
 
