@@ -90,6 +90,11 @@
   color: var(--danger);
 }
 
+.teacher-danger-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .teacher-tabs {
   display: flex;
   align-items: center;
