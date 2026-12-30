@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "./lib/firebase";
 import { useTheme } from "./hooks/useTheme";
+import { useAppUpdate } from "./hooks/useAppUpdate";
 import TeacherDashboard, {
   computeTurnInfo,
   isTeacherUnlocked,
@@ -795,6 +796,7 @@ function ProfileModal({
   totalStudents = 40,
   registeredStudents = [],
   standalone = false,
+  updateState = null,
   onSave,
   onClose,
   onSwitchToTeacher,
@@ -1064,6 +1066,23 @@ function ProfileModal({
           {verifying ? "Signing in..." : "Save & sign in"}{" "}
           <Icon name="arrow" size={16} />
         </button>
+
+        {updateState && (
+          <button
+            type="button"
+            className="teacher-secondary-btn modal-submit"
+            disabled={updateState.checking || updateState.updating}
+            onClick={updateState.onUpdateApp}
+          >
+            {updateState.updating
+              ? "Updating..."
+              : updateState.checking
+                ? "Checking..."
+                : updateState.updateAvailable
+                  ? `Update App${updateState.latestBuild?.shortSha ? ` (${updateState.latestBuild.shortSha})` : " (New)"}`
+                  : "Update App"}
+          </button>
+        )}
 
         {onSwitchToTeacher && (
           <button
@@ -1382,12 +1401,7 @@ function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
   );
 }
 
-function GroupChatPanel({
-  messages,
-  profile,
-  classLabel,
-  onSendMessage,
-}) {
+function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
@@ -1847,11 +1861,33 @@ function App({ onOpenTeacherMode }) {
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(true);
 
+  const {
+    latestBuild,
+    updateAvailable,
+    checking: checkingUpdate,
+    updating: applyingUpdate,
+    checkForUpdate,
+    performUpdate,
+  } = useAppUpdate();
+
   const searchInputRef = useRef(null);
 
   const canManageSubjects = isTeacherUnlocked();
   const subjects = Array.isArray(config.subjects) ? config.subjects : [];
   const subjectTabs = useMemo(() => ["All subjects", ...subjects], [subjects]);
+
+  async function handleUpdateApp() {
+    if (updateAvailable) {
+      await performUpdate();
+      return;
+    }
+    const foundNew = await checkForUpdate();
+    if (foundNew) {
+      await performUpdate();
+    } else {
+      setToast("App is already up to date with GitHub.");
+    }
+  }
 
   useEffect(() => {
     if (subject !== "All subjects" && !subjects.includes(subject)) {
@@ -2147,6 +2183,14 @@ function App({ onOpenTeacherMode }) {
     setShowComposer(true);
   }
 
+  const updateButtonLabel = applyingUpdate
+    ? "Updating..."
+    : checkingUpdate
+      ? "Checking..."
+      : updateAvailable
+        ? `Update App${latestBuild?.shortSha ? ` (${latestBuild.shortSha})` : " (New)"}`
+        : "Update App";
+
   if (!isSignedIn) {
     return (
       <>
@@ -2156,6 +2200,13 @@ function App({ onOpenTeacherMode }) {
           classLabel={classLabel}
           totalStudents={totalStudents}
           registeredStudents={config.students || []}
+          updateState={{
+            latestBuild,
+            updateAvailable,
+            checking: checkingUpdate,
+            updating: applyingUpdate,
+            onUpdateApp: handleUpdateApp,
+          }}
           onSave={(value) => {
             const nextProfile = {
               name: sanitizeText(value.name, 60),
@@ -2266,6 +2317,17 @@ function App({ onOpenTeacherMode }) {
               onClick={toggleTheme}
             >
               {theme === "dark" ? "Light mode" : "Dark mode"}
+            </button>
+
+            <button
+              type="button"
+              className={
+                updateAvailable ? "primary-button rgb-pill" : "text-button"
+              }
+              disabled={checkingUpdate || applyingUpdate}
+              onClick={handleUpdateApp}
+            >
+              {updateButtonLabel}
             </button>
 
             <nav className="mobile-drawer-nav">
@@ -2429,6 +2491,17 @@ function App({ onOpenTeacherMode }) {
             onClick={toggleTheme}
           >
             {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
+
+          <button
+            type="button"
+            className={
+              updateAvailable ? "primary-button rgb-pill" : "nav-item"
+            }
+            disabled={checkingUpdate || applyingUpdate}
+            onClick={handleUpdateApp}
+          >
+            {updateButtonLabel}
           </button>
 
           <div className="class-card rgb-border">
@@ -3068,6 +3141,13 @@ function App({ onOpenTeacherMode }) {
           classLabel={classLabel}
           totalStudents={totalStudents}
           registeredStudents={config.students || []}
+          updateState={{
+            latestBuild,
+            updateAvailable,
+            checking: checkingUpdate,
+            updating: applyingUpdate,
+            onUpdateApp: handleUpdateApp,
+          }}
           onSave={(value) => {
             const nextProfile = {
               name: sanitizeText(value.name, 60),
