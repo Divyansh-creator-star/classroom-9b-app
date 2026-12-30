@@ -30,10 +30,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate build version metadata
+      - name: Build with Vite
+        run: npm run build
+
+      - name: Generate build version metadata into dist
         run: |
-          mkdir -p public
-          cat <<EOF > public/version.json
+          mkdir -p dist
+          cat <<EOF > dist/version.json
           {
             "version": "${GITHUB_SHA}",
             "shortSha": "${GITHUB_SHA::7}",
@@ -41,9 +44,6 @@ jobs:
             "runNumber": "${GITHUB_RUN_NUMBER}"
           }
           EOF
-
-      - name: Build with Vite
-        run: npm run build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
