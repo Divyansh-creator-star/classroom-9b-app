@@ -2,6 +2,12 @@
   position: relative;
   border-color: transparent !important;
   background-clip: padding-box;
+  isolation: isolate;
+}
+
+.rgb-border > * {
+  position: relative;
+  z-index: 2;
 }
 
 .rgb-border::before {
