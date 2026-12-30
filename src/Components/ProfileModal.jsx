@@ -1,136 +1,203 @@
-import { useEffect, useState } from "react";
-import { getSettingsDoc, saveTeacherPasswordFast } from "../lib/cloudDb";
+import React, { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 
-export default function TeacherPasswordSection({
-  onBack,
-  onTeacherAuthenticated,
-  showToast,
-  passwordField = "teacherPasscode",
-}) {
-  const [savedPassword, setSavedPassword] = useState("");
-  const [loadingInitial, setLoadingInitial] = useState(true);
-  const [password, setPassword] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+function sanitizeText(value, maxLen = 500) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001F\u007F]/g, "").slice(0, maxLen);
+}
 
-  useEffect(() => {
-    let active = true;
-    setLoadingInitial(true);
+function isValidPhotoUrl(val) {
+  if (typeof val !== "string") return false;
+  if (val.startsWith("https://")) return true;
+  if (
+    val.startsWith("data:image/jpeg;base64,") ||
+    val.startsWith("data:image/png;base64,")
+  ) {
+    return val.length <= 180_000;
+  }
+  return false;
+}
 
-    getSettingsDoc("class9b")
-      .then((docData) => {
-        if (!active) return;
-        const existing = String(docData?.[passwordField] ?? "").trim();
-        setSavedPassword(existing);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setErrorMsg(err?.message || "Could not check teacher passcode.");
-      })
-      .finally(() => {
-        if (active) setLoadingInitial(false);
-      });
+export function ProfileAvatar({ profile, className = "" }) {
+  const validPhoto = isValidPhotoUrl(profile?.photo) ? profile.photo : "";
 
-    return () => {
-      active = false;
-    };
-  }, [passwordField]);
-
-  const hasExistingPassword = Boolean(savedPassword);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (isSaving || loadingInitial) return;
-
-    const cleanPassword = password.trim();
-    if (!cleanPassword) {
-      const msg = hasExistingPassword
-        ? "Enter the teacher passcode."
-        : "Enter a new teacher passcode.";
-      setErrorMsg(msg);
-      showToast?.(msg, "error");
-      return;
-    }
-
-    setErrorMsg("");
-    setIsSaving(true);
-
-    try {
-      if (hasExistingPassword) {
-        if (cleanPassword !== savedPassword) {
-          setErrorMsg("Incorrect teacher passcode.");
-          showToast?.("Incorrect teacher passcode.", "error");
-          return;
-        }
-        setPassword("");
-        showToast?.("Logged in to teacher dashboard.", "success");
-        onTeacherAuthenticated?.();
-        return;
-      }
-
-      await saveTeacherPasswordFast(cleanPassword, "class9b", passwordField);
-      setSavedPassword(cleanPassword);
-      setPassword("");
-      showToast?.("Teacher passcode saved.", "success");
-      onTeacherAuthenticated?.();
-    } catch (err) {
-      const msg = err?.message || "Failed to save passcode.";
-      setErrorMsg(msg);
-      showToast?.(msg, "error");
-    } finally {
-      setIsSaving(false);
-    }
+  if (validPhoto) {
+    return (
+      <img
+        className={`profile-avatar-image ${className}`}
+        src={validPhoto}
+        alt={`${sanitizeText(profile?.name, 60) || "Student"} profile`}
+      />
+    );
   }
 
   return (
-    <section className="mobile-screen">
-      <div className="mobile-header">
+    <span className={className}>
+      {(sanitizeText(profile?.name, 60) || "+").slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export function ProfileModal({
+  profile,
+  classLabel = "Class 9B",
+  totalStudents = 40,
+  onSave,
+  onClose,
+}) {
+  const [name, setName] = useState(profile?.name || "");
+  const [roll, setRoll] = useState(profile?.roll ? String(profile.roll) : "");
+  const [alternateMobile, setAlternateMobile] = useState(
+    profile?.alternateMobile || "",
+  );
+  const [photo, setPhoto] = useState(profile?.photo || "");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setPhoto(profile?.photo || "");
+  }, [profile?.photo]);
+
+  function selectPhoto(file) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      return setError("Choose an image file for your profile picture.");
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return setError("Choose a picture smaller than 5 MB.");
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, 180 / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
+        setPhoto(isValidPhotoUrl(dataUrl) ? dataUrl : "");
+        setError("");
+      };
+      img.onerror = () => setError("Could not load that image.");
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const cleanName = sanitizeText(name, 60).trim();
+    const rollNum = Number(roll);
+
+    if (cleanName.length < 2) {
+      return setError("Please enter your name.");
+    }
+    if (!rollNum || rollNum < 1 || rollNum > totalStudents) {
+      return setError(`Roll number must be between 1 and ${totalStudents}.`);
+    }
+
+    setError("");
+    onSave?.({
+      name: cleanName,
+      roll: rollNum,
+      class: classLabel,
+      alternateMobile: alternateMobile.replace(/[^\d\s]/g, "").slice(0, 12),
+      photo,
+    });
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <form className="profile-modal" onSubmit={handleSubmit}>
         <button
           type="button"
-          className="mobile-btn"
-          onClick={onBack}
-          disabled={isSaving}
+          className="modal-close"
+          onClick={onClose}
+          aria-label="Close"
         >
-          Back
+          <Icon name="close" />
         </button>
 
-        <h2 className="mobile-header-title">
-          {hasExistingPassword ? "Teacher Login" : "Teacher Passcode"}
-        </h2>
+        <span className="modal-mark">
+          <Icon name="book" size={22} />
+        </span>
 
-        <button
-          type="submit"
-          form="teacher-password-form"
-          className="mobile-btn mobile-btn--primary"
-          disabled={isSaving || loadingInitial}
-        >
-          {isSaving ? "Saving..." : hasExistingPassword ? "Login" : "Save"}
-        </button>
-      </div>
+        <span className="eyebrow">YOUR {classLabel.toUpperCase()} PROFILE</span>
+        <h2>{profile?.name ? "Edit your profile." : "Set up your profile."}</h2>
 
-      <form id="teacher-password-form" className="mobile-form" onSubmit={handleSubmit}>
-        <label htmlFor="new-teacher-password" className="mobile-label">
-          {loadingInitial
-            ? "Checking saved passcode..."
-            : hasExistingPassword
-              ? "Teacher Passcode"
-              : "New Teacher Passcode"}
+        <label>
+          Your name
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Aanya Sharma"
+            maxLength={60}
+            required
+          />
         </label>
-        <input
-          id="new-teacher-password"
-          type="password"
-          className="mobile-input"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={
-            hasExistingPassword ? "Enter teacher passcode" : "Enter new passcode"
-          }
-          autoComplete={hasExistingPassword ? "current-password" : "new-password"}
-          disabled={isSaving || loadingInitial}
-        />
 
-        {errorMsg ? <div className="form-error">{errorMsg}</div> : null}
+        <label>
+          Roll number (1–{totalStudents})
+          <input
+            type="number"
+            min="1"
+            max={totalStudents}
+            value={roll}
+            onChange={(e) => setRoll(e.target.value)}
+            required
+          />
+        </label>
+
+        <label>
+          Alternate mobile (optional)
+          <input
+            value={alternateMobile}
+            onChange={(e) =>
+              setAlternateMobile(
+                e.target.value.replace(/[^\d\s]/g, "").slice(0, 12),
+              )
+            }
+            placeholder="10-digit number"
+            inputMode="numeric"
+          />
+        </label>
+
+        <label className="photo-label">
+          Profile picture
+          <span className="photo-controls">
+            <ProfileAvatar
+              profile={{ name, photo }}
+              className="profile-photo-preview"
+            />
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => selectPhoto(e.target.files?.[0])}
+            />
+            {photo && (
+              <button
+                type="button"
+                className="photo-remove"
+                onClick={() => setPhoto("")}
+              >
+                Remove picture
+              </button>
+            )}
+          </span>
+        </label>
+
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        <button className="primary-button modal-submit" type="submit">
+          Save profile <Icon name="arrow" size={16} />
+        </button>
       </form>
-    </section>
+    </div>
   );
 }
