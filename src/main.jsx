@@ -16,6 +16,7 @@ import {
   updateItem,
 } from "./lib/cloudDb";
 import { uploadToCloudinary } from "./lib/cloudinary";
+import spectrumDLogo from "./assets/logo-spectrumd.jpg";
 import "./style.css";
 import "./teacher.css";
 import "./mobile.css";
@@ -827,7 +828,11 @@ function ProfileModal({
         </button>
 
         <span className="modal-mark">
-          <Icon name="book" size={22} />
+          <img
+            src={spectrumDLogo}
+            alt="SpectrumD logo"
+            className="brand-logo-img"
+          />
         </span>
 
         <span className="eyebrow">YOUR {classLabel.toUpperCase()} PROFILE</span>
@@ -2098,7 +2103,7 @@ function App({ onOpenTeacherMode }) {
         >
           <aside className="mobile-drawer" aria-label="Scrollable mobile menu">
             <div className="mobile-drawer-head">
-              <strong>{classLabel} Menu</strong>
+              <strong>SpectrumD · {classLabel}</strong>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
@@ -2220,10 +2225,14 @@ function App({ onOpenTeacherMode }) {
           }}
         >
           <span className="brand-mark">
-            <Icon name="book" size={21} />
+            <img
+              src={spectrumDLogo}
+              alt="SpectrumD logo"
+              className="brand-logo-img"
+            />
           </span>
           <span>
-            classroom<span className="brand-dot">.</span>
+            Spectrum<span className="brand-dot">D</span>
             <small>YOUR CLASS, IN SYNC</small>
           </span>
         </a>
@@ -2375,9 +2384,13 @@ function App({ onOpenTeacherMode }) {
 
           <div className="mobile-brand">
             <span className="brand-mark">
-              <Icon name="book" size={18} />
+              <img
+                src={spectrumDLogo}
+                alt="SpectrumD logo"
+                className="brand-logo-img"
+              />
             </span>
-            classroom<span className="brand-dot">.</span>
+            Spectrum<span className="brand-dot">D</span>
           </div>
 
           <div className="breadcrumb">
@@ -2886,7 +2899,7 @@ function App({ onOpenTeacherMode }) {
             )}
 
           <footer className="page-footer">
-            <span>Made for {classLabel}, with care.</span>
+            <span>SpectrumD · Made for {classLabel}, with care.</span>
             <span>Synced with {classLabel} cloud storage.</span>
           </footer>
         </div>
@@ -2993,7 +3006,7 @@ function App({ onOpenTeacherMode }) {
         </div>
 
         <div className="privacy-note">
-          {classLabel.toUpperCase()} SPACE
+          SPECTRUMD · {classLabel.toUpperCase()}
           <br />
           <span>Synced across devices for {classLabel}.</span>
         </div>
@@ -3033,7 +3046,7 @@ function App({ onOpenTeacherMode }) {
               localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
               setProfile(nextProfile);
               setShowProfile(false);
-              setToast(`You're signed in to ${classLabel}!`);
+              setToast(`You're signed in to SpectrumD (${classLabel})!`);
             } catch {
               try {
                 const withoutPhoto = { ...nextProfile, photo: "" };
