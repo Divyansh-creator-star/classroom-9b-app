@@ -4,7 +4,14 @@ export function AttachmentPreview({ file }) {
   const [url, setUrl] = useState("");
 
   useEffect(() => {
-    if (!file?.blob) return;
+    if (file?.url && typeof file.url === "string" && file.url.startsWith("https://")) {
+      setUrl(file.url);
+      return;
+    }
+    if (!file?.blob) {
+      setUrl("");
+      return;
+    }
     const objectUrl = URL.createObjectURL(file.blob);
     setUrl(objectUrl);
 
@@ -15,9 +22,12 @@ export function AttachmentPreview({ file }) {
 
   if (!url) return null;
 
+  const isVideo =
+    file.resourceType === "video" || file.type?.startsWith("video/");
+
   return (
     <div className="attachment">
-      {file.type?.startsWith("video/") ? (
+      {isVideo ? (
         <video src={url} controls preload="metadata" aria-label={file.name} />
       ) : (
         <img src={url} alt={file.name} />
