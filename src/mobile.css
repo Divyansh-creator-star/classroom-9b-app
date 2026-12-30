@@ -66,6 +66,15 @@
     flex-shrink: 0;
   }
 
+  .mobile-drawer {
+    padding-top: calc(28px + env(safe-area-inset-top));
+  }
+
+  .mobile-drawer-head {
+    padding-top: 4px;
+    margin-bottom: 6px;
+  }
+
   .calendar-privacy {
     display: flex;
     align-items: flex-start;
