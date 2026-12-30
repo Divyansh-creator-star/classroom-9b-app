@@ -2383,14 +2383,9 @@ function App({ onOpenTeacherMode }) {
           </button>
 
           <div className="mobile-brand">
-            <span className="brand-mark">
-              <img
-                src={spectrumDLogo}
-                alt="SpectrumD logo"
-                className="brand-logo-img"
-              />
+            <span className="mobile-brand-text">
+              Spectrum<span className="brand-dot">D</span>
             </span>
-            Spectrum<span className="brand-dot">D</span>
           </div>
 
           <div className="breadcrumb">
