@@ -1,25 +1,45 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { SUBJECTS } from "../data/seed";
 import { Icon } from "./Icon";
+
+const MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_FILES_BYTES = 35 * 1024 * 1024;
 
 export function ComposerModal({
   type,
   profile,
+  classLabel = "Class 9B",
+  subjects,
   onClose,
   onSave,
   onNeedProfile,
 }) {
-  const [subject, setSubject] = useState("Mathematics");
+  const availableSubjects =
+    Array.isArray(subjects) && subjects.length > 0
+      ? subjects
+      : SUBJECTS.filter((s) => s !== "All subjects");
+
+  const [subject, setSubject] = useState(
+    availableSubjects[0] || "Mathematics",
+  );
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!availableSubjects.includes(subject)) {
+      setSubject(availableSubjects[0] || "Mathematics");
+    }
+  }, [availableSubjects, subject]);
 
   const inputRef = useRef(null);
   const isDoubt = type === "doubt";
 
   async function submit(e) {
     e.preventDefault();
+    if (submitting) return;
 
     if (!profile || !profile.name) {
       return onNeedProfile();
@@ -37,30 +57,37 @@ export function ComposerModal({
       );
     }
 
-    const total = files.reduce((sum, file) => sum + file.size, 0);
+    const total = files.reduce((sum, file) => sum + Number(file.size || 0), 0);
 
-    if (total > 35 * 1024 * 1024) {
+    if (total > MAX_TOTAL_FILES_BYTES) {
       return setError("Attachments must be under 35 MB in total.");
     }
 
     const prepared = files.map((file) => ({
       name: file.name,
       type: file.type,
+      size: file.size,
       blob: file,
     }));
 
-    await onSave({
-      id: crypto.randomUUID(),
-      type: isDoubt ? "doubt" : "work",
-      subject,
-      title: title.trim().slice(0, 100),
-      body: body.trim().slice(0, 2000),
-      name: profile.name,
-      roll: profile.roll,
-      time: Date.now(),
-      files: prepared,
-      replies: [],
-    });
+    setSubmitting(true);
+    try {
+      await onSave({
+        id: crypto.randomUUID(),
+        type: isDoubt ? "doubt" : "work",
+        subject,
+        title: title.trim().slice(0, 100),
+        body: body.trim().slice(0, 2000),
+        name: profile.name,
+        roll: profile.roll,
+        class: classLabel,
+        time: Date.now(),
+        files: prepared,
+        replies: [],
+      });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -74,7 +101,8 @@ export function ComposerModal({
         <div className="composer-head">
           <div>
             <span className="eyebrow">
-              CLASS 9B · {isDoubt ? "ASK THE CLASS" : "SHARE WHAT YOU DID"}
+              {classLabel.toUpperCase()} ·{" "}
+              {isDoubt ? "ASK THE CLASS" : "SHARE WHAT YOU DID"}
             </span>
 
             <h2>{isDoubt ? "Ask a doubt" : "Share today’s work"}</h2>
@@ -97,17 +125,21 @@ export function ComposerModal({
 
           <span>
             <b>{profile?.name || "Your name"}</b>
-            <small>Roll no. {profile?.roll || "—"} · Class 9B</small>
+            <small>
+              Roll no. {profile?.roll || "—"} · {classLabel}
+            </small>
           </span>
 
-          <span className="share-badge">Visible to 9B</span>
+          <span className="share-badge">Visible to {classLabel}</span>
         </div>
 
         <label className="form-label">
           Subject
           <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-            {SUBJECTS.slice(1).map((item) => (
-              <option key={item}>{item}</option>
+            {availableSubjects.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
             ))}
           </select>
         </label>
@@ -151,16 +183,21 @@ export function ComposerModal({
           accept="image/*,video/*"
           multiple
           onChange={(e) => {
-            const selected = [...e.target.files];
+            const selected = [...(e.target.files || [])];
 
             const valid = selected.filter(
               (file) =>
-                file.type.startsWith("image/") ||
-                file.type.startsWith("video/"),
+                (file.type.startsWith("image/") ||
+                  file.type.startsWith("video/")) &&
+                Number(file.size || 0) <= MAX_SINGLE_FILE_BYTES,
             );
 
             if (valid.length !== selected.length) {
-              setError("Only images and videos are supported.");
+              setError(
+                "Only image and video files up to 10 MB each are supported.",
+              );
+            } else {
+              setError("");
             }
 
             setFiles((current) => [...current, ...valid].slice(0, 5));
@@ -174,7 +211,7 @@ export function ComposerModal({
             <Icon name="image" size={18} /> Add photo or video
           </button>
 
-          <span>Up to 5 files · 35 MB total</span>
+          <span>Up to 5 files · 10 MB each · 35 MB total</span>
         </div>
 
         {files.length > 0 && (
@@ -214,8 +251,16 @@ export function ComposerModal({
             Be kind. Keep it class-appropriate.
           </span>
 
-          <button className="primary-button" type="submit">
-            {isDoubt ? "Post your doubt" : "Share with 9B"}
+          <button
+            className="primary-button"
+            type="submit"
+            disabled={submitting}
+          >
+            {submitting
+              ? "Posting..."
+              : isDoubt
+                ? "Post your doubt"
+                : `Share with ${classLabel}`}
             <Icon name="send" size={15} />
           </button>
         </div>
