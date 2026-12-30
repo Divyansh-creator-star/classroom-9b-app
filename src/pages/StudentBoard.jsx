@@ -433,6 +433,297 @@ export function StudentBoard({ onOpenTeacherMode }) {
 
           <div className="topbar-right">
             <span className="date-label">{dateText}</span>
+            <button
+              type="button"
+              className="top-avatar"
+              onClick={() => setShowProfile(true)}
+              title={
+                profile?.name
+                  ? `Signed in as ${profile.name} — open profile`
+                  : "Set up your student profile"
+              }
+              aria-label={
+                profile?.name ? "Open student profile" : "Set up student profile"
+              }
+            >
+              {profile?.name?.slice(0, 1).toUpperCase() || "9"}
+            </button>
+          </div>
+        </header>
+
+        <div className={`page-wrap ${page === "dates" ? "dates-page" : ""}`}>
+          {page === "dates" ? (
+            <>
+              <section className="subpage-heading">
+                <div>
+                  <div className="eyebrow">
+                    CLASS 9B · CALENDAR &amp; BIRTHDAYS
+                  </div>
+
+                  <h1>
+                    Dates &amp; holidays<span className="wave">.</span>
+                  </h1>
+
+                  <p>
+                    Upcoming school holidays and your saved birthday in one
+                    place.
+                  </p>
+                </div>
+
+                <button
+                  className="primary-button"
+                  onClick={() => setShowProfile(true)}
+                >
+                  <Icon name="calendar" size={16} />
+                  {profile?.birthday ? "Update birthday" : "Add your birthday"}
+                </button>
+              </section>
+
+              <DatesPage profile={profile} holidays={config.holidays} />
+            </>
+          ) : (
+            <>
+              {page === "home" && (
+                <>
+                  <section className="welcome-row">
+                    <div>
+                      <div className="eyebrow">
+                        <span className="live-dot" /> CLASS BOARD IS UP TO DATE
+                      </div>
+
+                      <h1>
+                        Good to see you,{" "}
+                        {profile?.name?.split(" ")[0] || "class"}
+                        <span className="wave">.</span>
+                      </h1>
+
+                      <p>
+                        Your classwork, questions, and little wins — all in one
+                        place.
+                      </p>
+                    </div>
+
+                    <button
+                      className="primary-button"
+                      onClick={() => openComposer("work")}
+                    >
+                      <Icon name="plus" /> Share today’s work
+                    </button>
+                  </section>
+
+                  <section className="hero-banner">
+                    <div className="hero-copy">
+                      <span className="hero-kicker">
+                        <Icon name="spark" size={15} /> TODAY’S CLASS TURN
+                      </span>
+
+                      <h2>
+                        One turn at a time.
+                        <br />
+                        <em>Everyone gets seen.</em>
+                      </h2>
+
+                      <p>
+                        Today’s turn belongs to{" "}
+                        <strong>Roll no. {turnRoll}</strong>. Add your work
+                        whenever you’re ready.
+                      </p>
+
+                      <button
+                        className="hero-link"
+                        onClick={() => setPage("history")}
+                      >
+                        Explore the work archive
+                        <Icon name="arrow" size={16} />
+                      </button>
+                    </div>
+
+                    <div
+                      className="turn-visual"
+                      aria-label={`Today's class turn is roll number ${turnRoll}`}
+                    >
+                      <div className="orbit orbit-one" />
+                      <div className="orbit orbit-two" />
+
+                      <div className="turn-number">
+                        <small>ROLL NO.</small>
+                        <strong>{String(turnRoll).padStart(2, "0")}</strong>
+                        <span>TODAY’S TURN</span>
+                      </div>
+
+                      <div className="orbit-tag tag-a">9B</div>
+                      <div className="orbit-tag tag-b">
+                        <Icon name="check" size={13} />
+                      </div>
+                      <div className="orbit-tag tag-c">✦</div>
+                    </div>
+
+                    <div className="hero-foot">
+                      <span>
+                        <Icon name="clock" size={15} /> A new turn each school
+                        day
+                      </span>
+                      <span className="hero-foot-line" />
+                      <span>
+                        Roll 01 <b>→</b> {totalStudents}
+                      </span>
+                    </div>
+                  </section>
+
+                  <section className="stats-grid">
+                    <div className="stat-card">
+                      <span className="stat-icon green">
+                        <Icon name="book" />
+                      </span>
+
+                      <div>
+                        <small>WORK SHARED</small>
+                        <strong>
+                          {workEntries.length}
+                          <span> posts</span>
+                        </strong>
+                      </div>
+
+                      <span className="stat-note">from your class</span>
+                    </div>
+
+                    <div className="stat-card">
+                      <span className="stat-icon peach">
+                        <Icon name="question" />
+                      </span>
+
+                      <div>
+                        <small>OPEN DOUBTS</small>
+                        <strong>
+                          {doubtEntries.length}
+                          <span> questions</span>
+                        </strong>
+                      </div>
+
+                      <span className="stat-note">ask without hesitation</span>
+                    </div>
+
+                    <div className="stat-card">
+                      <span className="stat-icon blue">
+                        <Icon name="spark" />
+                      </span>
+
+                      <div>
+                        <small>YOUR TURN</small>
+                        <strong>
+                          Roll{" "}
+                          {String(profile?.roll || turnRoll).padStart(2, "0")}
+                        </strong>
+                      </div>
+
+                      <span className="stat-note">in the class rotation</span>
+                    </div>
+                  </section>
+                </>
+              )}
+
+              {page !== "home" && (
+                <section className="subpage-heading">
+                  <div>
+                    <div className="eyebrow">
+                      CLASS 9B ·{" "}
+                      {page === "doubts"
+                        ? "ASK, SHARE, LEARN"
+                        : "EVERYTHING IN ONE PLACE"}
+                    </div>
+
+                    <h1>
+                      {page === "doubts" ? "Doubt corner" : "Work === "doubts" ? "nav-item active" : "nav-item"}
+            onClick={() => {
+              setPage("doubts");
+              setSubject("All subjects");
+            }}
+          >
+            <Icon name="question" /> Doubt corner
+            <span className="nav-count">{doubtEntries.length}</span>
+          </button>
+
+          <button
+            className={page === "dates" ? "nav-item active" : "nav-item"}
+            onClick={() => setPage("dates")}
+          >
+            <Icon name="calendar" /> Dates &amp; holidays
+          </button>
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="class-card">
+            <div className="class-card-top">
+              <span className="live-dot" /> YOUR CLASS
+            </div>
+
+            <strong>{config.className}</strong>
+            <span>{totalStudents} students · Together</span>
+
+            <div className="avatar-stack">
+              <i>AS</i>
+              <i>DM</i>
+              <i>KR</i>
+              <i>+{Math.max(0, totalStudents - 3)}</i>
+            </div>
+          </div>
+
+          {profile?.name ? (
+            <button
+              className="profile-chip"
+              onClick={() => setShowProfile(true)}
+              title="Edit your student profile"
+            >
+              <ProfileAvatar profile={profile} className="profile-avatar" />
+
+              <span className="profile-text">
+                <b>{profile.name}</b>
+                <small>Roll no. {profile.roll} · 9B</small>
+              </span>
+
+              <span className="profile-edit">Edit</span>
+            </button>
+          ) : (
+            <button
+              className="profile-chip"
+              onClick={() => setShowProfile(true)}
+            >
+              <span className="profile-avatar">+</span>
+              <span className="profile-text">
+                <b>Set up your details</b>
+                <small>Name · mobile · roll no.</small>
+              </span>
+            </button>
+          )}
+
+          {onOpenTeacherMode && (
+            <button
+              type="button"
+              className="nav-item"
+              onClick={onOpenTeacherMode}
+            >
+              Teacher dashboard
+            </button>
+          )}
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="mobile-brand">
+            <span className="brand-mark">
+              <Icon name="book" size={18} />
+            </span>
+            classroom<span className="brand-dot">.</span>
+          </div>
+
+          <div className="breadcrumb">
+            {config.className} <span>/</span>
+            <b>{breadcrumbLabel}</b>
+          </div>
+
+          <div className="topbar-right">
+            <span className="date-label">{dateText}</span>
             <span className="top-avatar">
               {profile?.name?.slice(0, 1).toUpperCase() || "9"}
             </span>
