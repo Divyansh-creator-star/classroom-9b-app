@@ -2,6 +2,7 @@ import React from "react";
 
 export function Icon({ name, size = 19 }) {
   const paths = {
+    menu: <path d="M4 6h16M4 12h16M4 18h16" />,
     home: (
       <>
         <path d="m3 10 9-7 9 7" />
