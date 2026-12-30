@@ -116,6 +116,14 @@ a {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .brand > span {
@@ -537,38 +545,6 @@ a {
 .turn-number strong {
   font-size: 1.8rem;
   line-height: 1.1;
-  color: var(--accent);
-}
-
-.orbit-tag {
-  position: absolute;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 0.72rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 3;
-}
-
-.tag-a {
-  top: 6px;
-  right: 12px;
-}
-
-.tag-b {
-  bottom: 10px;
-  left: 10px;
-  color: var(--green);
-}
-
-.tag-c {
-  bottom: 8px;
-  right: 18px;
   color: var(--accent);
 }
 
@@ -1477,17 +1453,6 @@ a {
 
 .static-close {
   position: static;
-}
-
-.modal-mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .profile-modal h2,
