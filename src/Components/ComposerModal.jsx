@@ -52,8 +52,8 @@ export function ComposerModal({
     if (!body.trim()) {
       return setError(
         isDoubt
-          ? "Tell the class what you’re stuck on."
-          : "Add a note about today’s work.",
+          ? "Tell the class what you're stuck on."
+          : "Add a note about today's work.",
       );
     }
 
@@ -105,7 +105,7 @@ export function ComposerModal({
               {isDoubt ? "ASK THE CLASS" : "SHARE WHAT YOU DID"}
             </span>
 
-            <h2>{isDoubt ? "Ask a doubt" : "Share today’s work"}</h2>
+            <h2>{isDoubt ? "Ask a doubt" : "Share today's work"}</h2>
           </div>
 
           <button
@@ -151,8 +151,8 @@ export function ComposerModal({
             onChange={(e) => setTitle(e.target.value)}
             placeholder={
               isDoubt
-                ? "e.g. I’m stuck on question 4…"
-                : "e.g. Today’s fractions worksheet"
+                ? "e.g. I'm stuck on question 4..."
+                : "e.g. Today's fractions worksheet"
             }
             maxLength={100}
           />
