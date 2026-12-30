@@ -82,7 +82,7 @@ export function Icon({ name, size = 19 }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {paths[name]}
+      {paths[name] || null}
     </svg>
   );
 }
