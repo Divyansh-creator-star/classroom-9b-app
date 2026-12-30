@@ -1,13 +1,18 @@
 @media (max-width: 820px) {
   .page-wrap {
-    padding: 16px 14px 28px;
+    padding: 18px 14px calc(92px + env(safe-area-inset-bottom));
     gap: 16px;
   }
 
   .topbar {
-    padding: 0 12px;
-    height: 58px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+    min-height: 62px;
+    height: auto;
     gap: 8px;
+    flex-wrap: nowrap;
     min-width: 0;
   }
 
@@ -16,15 +21,31 @@
   }
 
   .mobile-brand {
+    display: flex;
+    align-items: center;
     min-width: 0;
+    flex-shrink: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.95rem;
   }
 
+  .mobile-brand-text {
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .breadcrumb {
+    display: none;
+  }
+
   .topbar-right {
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -34,9 +55,23 @@
     white-space: nowrap;
   }
 
+  .date-label {
+    display: none;
+  }
+
   .top-avatar {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
+    font-size: 0.82rem;
+    flex-shrink: 0;
+  }
+
+  .calendar-privacy {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 4px;
   }
 
   .welcome-row h1,
@@ -120,18 +155,37 @@
   }
 
   .mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 40;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    min-height: 60px;
   }
 
   .mobile-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 4px;
     touch-action: manipulation;
+  }
+
+  .mobile-nav button span {
+    font-size: 0.72rem;
+    line-height: 1.1;
+    white-space: nowrap;
   }
 
   .toast,
   .teacher-toast {
     left: 14px;
     right: 14px;
-    bottom: 74px;
+    bottom: 78px;
     justify-content: center;
     text-align: center;
   }
