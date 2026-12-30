@@ -323,7 +323,7 @@ function LockedNotice({ title, description, onSignIn }) {
     <div className="empty-state">
       <strong>{title}</strong>
       <span>{description}</span>
-      <button type="button" className="primary-button" onClick={onSignIn}>
+      <button type="button" className="primary-button rgb-pill" onClick={onSignIn}>
         Sign in with student account
       </button>
     </div>
@@ -827,16 +827,8 @@ function ProfileModal({
           <Icon name="close" />
         </button>
 
-        <span className="modal-mark">
-          <img
-            src={spectrumDLogo}
-            alt="SpectrumD logo"
-            className="brand-logo-img"
-          />
-        </span>
-
         <span className="eyebrow">YOUR {classLabel.toUpperCase()} PROFILE</span>
-        <h2>
+        <h2 className="rgb-text">
           {profile?.name
             ? "Edit your profile."
             : "Sign in to your class profile."}
@@ -951,7 +943,7 @@ function ProfileModal({
         )}
 
         <button
-          className="primary-button modal-submit"
+          className="primary-button modal-submit rgb-pill"
           type="submit"
           disabled={verifying}
         >
@@ -984,7 +976,7 @@ function TeacherCornerPanel({
 
   return (
     <div className="entry-list">
-      <div className="subject-manager-box">
+      <div className="subject-manager-box rgb-border">
         <strong>Class subjects</strong>
         <div className="subject-manager-chips">
           {subjects.map((subj) => (
@@ -1021,7 +1013,7 @@ function TeacherCornerPanel({
               aria-label="New subject name"
               maxLength={40}
             />
-            <button type="submit" className="primary-button">
+            <button type="submit" className="primary-button rgb-pill">
               + Add
             </button>
           </form>
@@ -1419,7 +1411,11 @@ function GroupChatPanel({
               {classLabel} · Roll{" "}
               {sanitizeText(String(profile?.roll ?? "—"), 5)}
             </span>
-            <button className="primary-button" type="submit" disabled={sending}>
+            <button
+              className="primary-button rgb-pill"
+              type="submit"
+              disabled={sending}
+            >
               {sending ? "Sending..." : "Send message"}{" "}
               <Icon name="send" size={15} />
             </button>
@@ -1579,7 +1575,9 @@ function Composer({
               {classLabel.toUpperCase()} ·{" "}
               {isDoubt ? "ASK THE CLASS" : "SHARE WHAT YOU DID"}
             </span>
-            <h2>{isDoubt ? "Ask a doubt" : "Share today's work"}</h2>
+            <h2 className="rgb-text">
+              {isDoubt ? "Ask a doubt" : "Share today's work"}
+            </h2>
           </div>
           <button
             type="button"
@@ -1710,7 +1708,11 @@ function Composer({
             <Icon name="check" size={14} />
             Be kind. Keep it class-appropriate.
           </span>
-          <button className="primary-button" type="submit" disabled={saving}>
+          <button
+            className="primary-button rgb-pill"
+            type="submit"
+            disabled={saving}
+          >
             {saving
               ? "Posting..."
               : isDoubt
@@ -2103,7 +2105,7 @@ function App({ onOpenTeacherMode }) {
         >
           <aside className="mobile-drawer" aria-label="Scrollable mobile menu">
             <div className="mobile-drawer-head">
-              <strong>SpectrumD · {classLabel}</strong>
+              <strong className="rgb-text">SpectrumD · {classLabel}</strong>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
@@ -2224,7 +2226,7 @@ function App({ onOpenTeacherMode }) {
             setPage("home");
           }}
         >
-          <span className="brand-mark">
+          <span className="brand-mark rgb-border rgb-glow">
             <img
               src={spectrumDLogo}
               alt="SpectrumD logo"
@@ -2232,7 +2234,7 @@ function App({ onOpenTeacherMode }) {
             />
           </span>
           <span>
-            Spectrum<span className="brand-dot">D</span>
+            <span className="rgb-text">SpectrumD</span>
             <small>YOUR CLASS, IN SYNC</small>
           </span>
         </a>
@@ -2317,7 +2319,7 @@ function App({ onOpenTeacherMode }) {
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
 
-          <div className="class-card">
+          <div className="class-card rgb-border">
             <div className="class-card-top">
               <span className="live-dot" /> YOUR CLASS
             </div>
@@ -2383,9 +2385,7 @@ function App({ onOpenTeacherMode }) {
           </button>
 
           <div className="mobile-brand">
-            <span className="mobile-brand-text">
-              Spectrum<span className="brand-dot">D</span>
-            </span>
+            <span className="mobile-brand-text rgb-text">SpectrumD</span>
           </div>
 
           <div className="breadcrumb">
@@ -2408,7 +2408,7 @@ function App({ onOpenTeacherMode }) {
 
         <div className={`page-wrap ${page === "dates" ? "dates-page" : ""}`}>
           {!isSignedIn && (
-            <div className="calendar-privacy" role="status">
+            <div className="calendar-privacy rgb-border" role="status">
               <Icon name="spark" size={18} />
               <span>
                 Limited preview mode: sign in with your student roll number and
@@ -2546,9 +2546,11 @@ function App({ onOpenTeacherMode }) {
                         </div>
                         <h1>
                           Good to see you,{" "}
-                          {isSignedIn
-                            ? sanitizeText(profile?.name, 60).split(" ")[0]
-                            : "class"}
+                          <span className="rgb-text">
+                            {isSignedIn
+                              ? sanitizeText(profile?.name, 60).split(" ")[0]
+                              : "class"}
+                          </span>
                           <span className="wave">.</span>
                         </h1>
                         <p>
@@ -2558,7 +2560,7 @@ function App({ onOpenTeacherMode }) {
                       </div>
 
                       <button
-                        className="primary-button"
+                        className="primary-button rgb-pill"
                         onClick={() => openComposer("work")}
                       >
                         <Icon name="plus" />{" "}
@@ -2566,7 +2568,7 @@ function App({ onOpenTeacherMode }) {
                       </button>
                     </section>
 
-                    <section className="hero-banner rgb-border">
+                    <section className="hero-banner rgb-border rgb-banner">
                       <div className="hero-copy">
                         <span className="hero-kicker">
                           <Icon name="spark" size={15} /> TODAY'S CLASS TURN
@@ -2574,7 +2576,7 @@ function App({ onOpenTeacherMode }) {
                         <h2>
                           One turn at a time.
                           <br />
-                          <em>Everyone gets seen.</em>
+                          <em className="rgb-text">Everyone gets seen.</em>
                         </h2>
                         <p>
                           {turnInfo.isHoliday ? (
@@ -2607,13 +2609,11 @@ function App({ onOpenTeacherMode }) {
                             : `Today's class turn is roll number ${turnRoll}`
                         }
                       >
-                        <div className="orbit orbit-one" />
-                        <div className="orbit orbit-two" />
-                        <div className="turn-number">
+                        <div className="turn-number rgb-border rgb-glow">
                           <small>
                             {turnInfo.isHoliday ? "HOLIDAY" : "ROLL NO."}
                           </small>
-                          <strong>
+                          <strong className="rgb-text">
                             {turnInfo.isHoliday
                               ? "--"
                               : String(turnRoll).padStart(2, "0")}
@@ -2622,14 +2622,6 @@ function App({ onOpenTeacherMode }) {
                             {turnInfo.isHoliday ? "NO TURN" : "TODAY'S TURN"}
                           </span>
                         </div>
-                        <div className="orbit-tag tag-a">
-                          {sanitizeText(config.sectionName, 10) ||
-                            classLabel.slice(-1)}
-                        </div>
-                        <div className="orbit-tag tag-b">
-                          <Icon name="check" size={13} />
-                        </div>
-                        <div className="orbit-tag tag-c">+</div>
                       </div>
 
                       <div className="hero-foot">
@@ -2645,7 +2637,7 @@ function App({ onOpenTeacherMode }) {
                     </section>
 
                     <section className="stats-grid">
-                      <div className="stat-card">
+                      <div className="stat-card rgb-border">
                         <span className="stat-icon green">
                           <Icon name="book" />
                         </span>
@@ -2661,7 +2653,7 @@ function App({ onOpenTeacherMode }) {
                         </span>
                       </div>
 
-                      <div className="stat-card">
+                      <div className="stat-card rgb-border">
                         <span className="stat-icon peach">
                           <Icon name="question" />
                         </span>
@@ -2679,7 +2671,7 @@ function App({ onOpenTeacherMode }) {
                         </span>
                       </div>
 
-                      <div className="stat-card">
+                      <div className="stat-card rgb-border">
                         <span className="stat-icon blue">
                           <Icon name="spark" />
                         </span>
@@ -2722,7 +2714,7 @@ function App({ onOpenTeacherMode }) {
                     </div>
 
                     <button
-                      className="primary-button"
+                      className="primary-button rgb-pill"
                       onClick={() =>
                         openComposer(page === "doubts" ? "doubt" : "work")
                       }
@@ -2781,7 +2773,7 @@ function App({ onOpenTeacherMode }) {
                           aria-selected={subject === item}
                           className={
                             subject === item
-                              ? "subject-tab selected"
+                              ? "subject-tab selected rgb-pill"
                               : "subject-tab"
                           }
                           key={item}
@@ -2911,7 +2903,7 @@ function App({ onOpenTeacherMode }) {
           </button>
         </div>
 
-        <div className="rotation-card">
+        <div className="rotation-card rgb-border">
           <div className="rotation-head">
             <span className="rotation-date">
               {TODAY.toLocaleDateString("en-IN", {
@@ -2926,7 +2918,7 @@ function App({ onOpenTeacherMode }) {
           </div>
 
           <div className="current-turn">
-            <div className="current-roll">
+            <div className="current-roll rgb-pill">
               {turnInfo.isHoliday ? "--" : String(turnRoll).padStart(2, "0")}
             </div>
             <div>
@@ -2958,6 +2950,7 @@ function App({ onOpenTeacherMode }) {
 
           <div className="rotation-progress">
             <div
+              className="rgb-pill"
               style={{
                 width: `${((turnRoll || 0) / totalStudents) * 100}%`,
               }}
@@ -2992,6 +2985,7 @@ function App({ onOpenTeacherMode }) {
             <p>Ask your class or jump into group chat.</p>
           </div>
           <button
+            className="rgb-pill"
             onClick={() => {
               setPage("chat");
             }}
@@ -3061,7 +3055,7 @@ function App({ onOpenTeacherMode }) {
       )}
 
       {toast && (
-        <div className="toast" role="status">
+        <div className="toast rgb-border" role="status">
           <Icon name="check" size={17} />
           {toast}
         </div>
