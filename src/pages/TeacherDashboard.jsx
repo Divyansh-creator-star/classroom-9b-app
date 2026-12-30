@@ -363,7 +363,7 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
     <div className="modal-backdrop">
       <form className="profile-modal" onSubmit={handleUnlock}>
         <span className="eyebrow">TEACHER ACCESS</span>
-        <h2>Unlock Teacher Dashboard</h2>
+        <h2 className="rgb-text">Unlock Teacher Dashboard</h2>
         <p>Enter your teacher passcode to manage the class.</p>
         <label>
           Teacher passcode
@@ -382,7 +382,7 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
           </div>
         )}
         <button
-          className="primary-button modal-submit"
+          className="primary-button modal-submit rgb-pill"
           type="submit"
           disabled={checking}
         >
@@ -431,6 +431,10 @@ export default function TeacherDashboard({
   const [anchorRollInput, setAnchorRollInput] = useState(
     String(config.turnAnchor?.roll || 1),
   );
+  const [customTurnInput, setCustomTurnInput] = useState(
+    String(config.turnAnchor?.roll || 1),
+  );
+  const [updatingTurn, setUpdatingTurn] = useState(false);
   const [newPasscode, setNewPasscode] = useState("");
   const [newSubjectName, setNewSubjectName] = useState("");
 
@@ -455,6 +459,15 @@ export default function TeacherDashboard({
 
   const [replyDrafts, setReplyDrafts] = useState({});
 
+  // Bulk delete state
+  const [bulkCategory, setBulkCategory] = useState("All");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [itemConfirmMap, setItemConfirmMap] = useState({});
+  const [confirmPassOne, setConfirmPassOne] = useState("");
+  const [confirmPassTwo, setConfirmPassTwo] = useState("");
+  const [bulkError, setBulkError] = useState("");
+  const [deletingBulk, setDeletingBulk] = useState(false);
+
   const classLabel = useMemo(() => {
     const cls = sanitizeText(config.className, 40).trim() || "Class 9";
     const sec = sanitizeText(config.sectionName, 20).trim();
@@ -463,16 +476,21 @@ export default function TeacherDashboard({
     return `${cls} ${sec}`;
   }, [config.className, config.sectionName]);
 
+  const turnInfo = useMemo(() => computeTurnInfo(config, new Date()), [config]);
+
   useEffect(() => {
     setClassNameInput(config.className);
     setSectionInput(config.sectionName);
     setTotalStudentsInput(String(config.totalStudents));
     setAnchorDateInput(config.turnAnchor?.date || toIsoDateLocal(new Date()));
     setAnchorRollInput(String(config.turnAnchor?.roll || 1));
+    if (turnInfo.turnRoll) {
+      setCustomTurnInput(String(turnInfo.turnRoll));
+    }
     if (config.subjects.length > 0 && !config.subjects.includes(postSubject)) {
       setPostSubject(config.subjects[0]);
     }
-  }, [config, postSubject]);
+  }, [config, postSubject, turnInfo.turnRoll]);
 
   useEffect(() => {
     let active = true;
@@ -588,6 +606,32 @@ export default function TeacherDashboard({
       setToast("Could not publish post.");
     } finally {
       setPosting(false);
+    }
+  }
+
+  async function handleSetTodayTurn(targetRoll) {
+    if (updatingTurn) return;
+    const total = Math.max(1, config.totalStudents || 40);
+    const raw = Number(targetRoll);
+    if (!Number.isFinite(raw) || raw < 1) {
+      return setToast("Enter a valid roll number.");
+    }
+    const normalizedRoll = (((raw - 1) % total) + total) % total + 1;
+    const todayIso = toIsoDateLocal(new Date());
+
+    setUpdatingTurn(true);
+    try {
+      await persistConfig({
+        turnAnchor: { date: todayIso, roll: normalizedRoll },
+      });
+      setAnchorDateInput(todayIso);
+      setAnchorRollInput(String(normalizedRoll));
+      setCustomTurnInput(String(normalizedRoll));
+      setToast(`Today's turn set to Roll ${normalizedRoll}.`);
+    } catch {
+      setToast("Could not update turn.");
+    } finally {
+      setUpdatingTurn(false);
     }
   }
 
@@ -787,17 +831,171 @@ export default function TeacherDashboard({
     }
   }
 
-  const turnInfo = useMemo(() => computeTurnInfo(config, new Date()), [config]);
+  const bulkCandidates = useMemo(() => {
+    const postItems = entries.map((p) => ({
+      uid: `post:${p.id}`,
+      rawId: p.id,
+      category: "Posts",
+      title: `${sanitizeText(p.title, 80) || "Untitled post"} (${sanitizeText(p.subject, 30) || "Post"})`,
+    }));
+    const chatItems = chatMessages.map((m) => ({
+      uid: `chat:${m.id}`,
+      rawId: m.id,
+      category: "Chat",
+      title: `${sanitizeText(m.authorName, 40) || "User"}: ${sanitizeText(m.text, 70) || "Media message"}`,
+    }));
+    const teacherItems = (config.teachers || []).map((t, idx) => ({
+      uid: `teacher:${t.id || idx}`,
+      rawId: t.id,
+      category: "Teachers",
+      title: `${sanitizeText(t.name, 50) || "Teacher"} (${sanitizeText(t.subject, 40) || "Faculty"})`,
+    }));
+    const accountItems = (config.students || []).map((s) => ({
+      uid: `account:${s.roll}`,
+      rawId: s.roll,
+      category: "Accounts",
+      title: `Roll ${s.roll} — ${sanitizeText(s.name, 50) || "Student"}`,
+    }));
+
+    return [...postItems, ...chatItems, ...teacherItems, ...accountItems];
+  }, [entries, chatMessages, config.teachers, config.students]);
+
+  const filteredBulkItems = useMemo(() => {
+    if (bulkCategory === "All") return bulkCandidates;
+    return bulkCandidates.filter((item) => item.category === bulkCategory);
+  }, [bulkCandidates, bulkCategory]);
+
+  const selectedBulkItems = useMemo(
+    () => bulkCandidates.filter((item) => selectedIds.includes(item.uid)),
+    [bulkCandidates, selectedIds],
+  );
+
+  const allItemsConfirmed =
+    selectedBulkItems.length > 0 &&
+    selectedBulkItems.every(
+      (item) => (itemConfirmMap[item.uid] || "").trim() === "DELETE THIS",
+    );
+
+  const passwordsMatch =
+    confirmPassOne.length > 0 && confirmPassOne === confirmPassTwo;
+
+  const canRunBulkDelete =
+    selectedBulkItems.length > 0 &&
+    allItemsConfirmed &&
+    passwordsMatch &&
+    !deletingBulk;
+
+  function toggleBulkSelection(uid) {
+    setBulkError("");
+    setSelectedIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid],
+    );
+  }
+
+  async function verifyCurrentTeacherPassword(passwordValue) {
+    const envCode = import.meta.env.VITE_TEACHER_PASSCODE || "";
+    const storedSecret =
+      config.teacherPasscodeHash || config.teacherPasscode || "";
+    if (storedSecret) {
+      return verifySecret(passwordValue, storedSecret);
+    }
+    if (envCode) {
+      return constantTimeEqual(passwordValue, envCode);
+    }
+    return false;
+  }
+
+  async function handleBulkDelete(e) {
+    e.preventDefault();
+    if (deletingBulk) return;
+    setBulkError("");
+
+    if (selectedBulkItems.length === 0) {
+      return setBulkError("Select at least one item to delete.");
+    }
+    if (!allItemsConfirmed) {
+      return setBulkError(
+        'Type "DELETE THIS" in the confirmation box for every selected item.',
+      );
+    }
+    if (!confirmPassOne || !confirmPassTwo) {
+      return setBulkError("Enter your teacher password twice at the bottom.");
+    }
+    if (confirmPassOne !== confirmPassTwo) {
+      return setBulkError("Both password entries must match.");
+    }
+
+    setDeletingBulk(true);
+    try {
+      const passwordOk = await verifyCurrentTeacherPassword(confirmPassOne);
+      if (!passwordOk) {
+        setBulkError("Teacher password is incorrect.");
+        return;
+      }
+
+      const postIdsToDelete = selectedBulkItems
+        .filter((i) => i.category === "Posts")
+        .map((i) => i.rawId);
+      const chatIdsToDelete = selectedBulkItems
+        .filter((i) => i.category === "Chat")
+        .map((i) => i.rawId);
+      const teacherIdsToDelete = new Set(
+        selectedBulkItems
+          .filter((i) => i.category === "Teachers")
+          .map((i) => String(i.rawId)),
+      );
+      const studentRollsToDelete = new Set(
+        selectedBulkItems
+          .filter((i) => i.category === "Accounts")
+          .map((i) => Number(i.rawId)),
+      );
+
+      for (const id of postIdsToDelete) {
+        await deleteItem("entries", id);
+      }
+      for (const id of chatIdsToDelete) {
+        await deleteItem("chat", id);
+      }
+
+      const configUpdates = {};
+      if (teacherIdsToDelete.size > 0) {
+        configUpdates.teachers = (config.teachers || []).filter(
+          (t, idx) => !teacherIdsToDelete.has(String(t.id || idx)),
+        );
+      }
+      if (studentRollsToDelete.size > 0) {
+        configUpdates.students = (config.students || []).filter(
+          (s) => !studentRollsToDelete.has(Number(s.roll)),
+        );
+      }
+
+      if (Object.keys(configUpdates).length > 0) {
+        await persistConfig(configUpdates);
+      }
+
+      setSelectedIds([]);
+      setItemConfirmMap({});
+      setConfirmPassOne("");
+      setConfirmPassTwo("");
+      setToast(
+        `Deleted ${selectedBulkItems.length} selected item(s).`,
+      );
+    } catch {
+      setBulkError("Could not complete bulk deletion.");
+    } finally {
+      setDeletingBulk(false);
+    }
+  }
 
   return (
     <div className="teacher-shell">
-      <header className="teacher-topbar">
+      <header className="teacher-topbar rgb-border rgb-banner">
         <div>
-          <span className="teacher-badge">TEACHER DASHBOARD</span>
-          <h1>{classLabel}</h1>
+          <span className="teacher-badge rgb-pill">TEACHER DASHBOARD</span>
+          <h1 className="rgb-text">{classLabel}</h1>
         </div>
         <div className="teacher-header-actions">
-          <span className="teacher-turn-pill">
+          <span className="teacher-turn-pill rgb-pill">
             {turnInfo.isHoliday
               ? "Today: Holiday"
               : `Today's Turn: Roll ${turnInfo.turnRoll}`}
@@ -827,42 +1025,63 @@ export default function TeacherDashboard({
       <div className="teacher-tabs" role="tablist">
         <button
           type="button"
-          className={activeTab === "posts" ? "active" : ""}
+          className={activeTab === "posts" ? "active rgb-pill" : ""}
           onClick={() => setActiveTab("posts")}
         >
           Posts ({entries.length})
         </button>
         <button
           type="button"
-          className={activeTab === "students" ? "active" : ""}
+          className={activeTab === "subjects" ? "active rgb-pill" : ""}
+          onClick={() => setActiveTab("subjects")}
+        >
+          Subjects ({config.subjects.length})
+        </button>
+        <button
+          type="button"
+          className={activeTab === "turn" ? "active rgb-pill" : ""}
+          onClick={() => setActiveTab("turn")}
+        >
+          Turn ({turnInfo.isHoliday ? "Holiday" : `Roll ${turnInfo.turnRoll}`})
+        </button>
+        <button
+          type="button"
+          className={activeTab === "students" ? "active rgb-pill" : ""}
           onClick={() => setActiveTab("students")}
         >
           Students ({config.students.length})
         </button>
         <button
           type="button"
-          className={activeTab === "holidays" ? "active" : ""}
+          className={activeTab === "holidays" ? "active rgb-pill" : ""}
           onClick={() => setActiveTab("holidays")}
         >
           Holidays ({config.holidays.length})
         </button>
         <button
           type="button"
-          className={activeTab === "teachers" ? "active" : ""}
+          className={activeTab === "teachers" ? "active rgb-pill" : ""}
           onClick={() => setActiveTab("teachers")}
         >
           Teachers ({config.teachers.length})
         </button>
         <button
           type="button"
-          className={activeTab === "chat" ? "active" : ""}
+          className={activeTab === "chat" ? "active rgb-pill" : ""}
           onClick={() => setActiveTab("chat")}
         >
           Chat ({chatMessages.length})
         </button>
         <button
           type="button"
-          className={activeTab === "settings" ? "active" : ""}
+          className={activeTab === "bulk-delete" ? "active rgb-pill" : ""}
+          onClick={() => setActiveTab("bulk-delete")}
+        >
+          Bulk Delete ({selectedBulkItems.length})
+        </button>
+        <button
+          type="button"
+          className={activeTab === "settings" ? "active rgb-pill" : ""}
           onClick={() => setActiveTab("settings")}
         >
           Settings
@@ -871,7 +1090,7 @@ export default function TeacherDashboard({
 
       {activeTab === "posts" && (
         <div className="teacher-grid-two">
-          <div className="teacher-card">
+          <div className="teacher-card rgb-border">
             <h2>Publish a post</h2>
             <form className="teacher-form" onSubmit={handlePublishPost}>
               <div className="teacher-row-two">
@@ -934,7 +1153,7 @@ export default function TeacherDashboard({
               </label>
               <button
                 type="submit"
-                className="teacher-primary-btn"
+                className="teacher-primary-btn rgb-pill"
                 disabled={posting}
               >
                 {posting ? "Publishing..." : "Publish post"}
@@ -1018,6 +1237,233 @@ export default function TeacherDashboard({
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {activeTab === "subjects" && (
+        <div className="teacher-grid-two">
+          <div className="teacher-card rgb-border">
+            <h2>Add subject</h2>
+            <form className="teacher-form" onSubmit={handleAddSubject}>
+              <label>
+                Subject name
+                <input
+                  value={newSubjectName}
+                  onChange={(e) => setNewSubjectName(e.target.value)}
+                  placeholder="e.g. Sanskrit or Physics"
+                  maxLength={40}
+                  required
+                />
+              </label>
+              <button type="submit" className="teacher-primary-btn rgb-pill">
+                Add subject
+              </button>
+            </form>
+          </div>
+
+          <div className="teacher-card">
+            <h2>Subjects list ({config.subjects.length})</h2>
+            <div className="subject-manager-chips">
+              {(config.subjects || []).map((subj) => (
+                <span className="subject-chip-item" key={subj}>
+                  {subj}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${subj}`}
+                    onClick={() => handleRemoveSubject(subj)}
+                  >
+                    x
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "turn" && (
+        <div className="teacher-grid-two">
+          <div className="teacher-card rgb-border">
+            <h2>Turn management</h2>
+            <p className="teacher-muted">
+              {turnInfo.isHoliday
+                ? "Today is marked as a holiday. Setting a roll number below sets today's turn anchor."
+                : `Current active roll for today: Roll ${turnInfo.turnRoll} of ${config.totalStudents}.`}
+            </p>
+            <div className="teacher-header-actions">
+              <button
+                type="button"
+                className="teacher-secondary-btn"
+                disabled={updatingTurn || !turnInfo.turnRoll}
+                onClick={() => handleSetTodayTurn((turnInfo.turnRoll || 1) - 1)}
+              >
+                Previous roll
+              </button>
+              <button
+                type="button"
+                className="teacher-primary-btn rgb-pill"
+                disabled={updatingTurn || !turnInfo.turnRoll}
+                onClick={() => handleSetTodayTurn((turnInfo.turnRoll || 1) + 1)}
+              >
+                Next roll
+              </button>
+            </div>
+          </div>
+
+          <div className="teacher-card">
+            <h2>Set specific roll turn</h2>
+            <form
+              className="teacher-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSetTodayTurn(customTurnInput);
+              }}
+            >
+              <label>
+                Roll number (1–{config.totalStudents})
+                <input
+                  type="number"
+                  min="1"
+                  max={config.totalStudents}
+                  value={customTurnInput}
+                  onChange={(e) => setCustomTurnInput(e.target.value)}
+                  required
+                />
+              </label>
+              <button
+                type="submit"
+                className="teacher-primary-btn"
+                disabled={updatingTurn}
+              >
+                {updatingTurn ? "Updating..." : "Apply roll turn"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "bulk-delete" && (
+        <div className="teacher-card rgb-border">
+          <h2>Bulk delete elements</h2>
+          <p className="teacher-muted">
+            Select one or more items across Posts, Chat, Teachers, or Accounts.
+            Each selected item requires typing <strong>DELETE THIS</strong>, and
+            you must enter your teacher password twice at the bottom.
+          </p>
+
+          <form className="teacher-form" onSubmit={handleBulkDelete}>
+            <label>
+              Filter element category
+              <select
+                value={bulkCategory}
+                onChange={(e) => setBulkCategory(e.target.value)}
+              >
+                <option value="All">All elements ({bulkCandidates.length})</option>
+                <option value="Posts">Posts ({entries.length})</option>
+                <option value="Chat">Chat ({chatMessages.length})</option>
+                <option value="Teachers">
+                  Teachers ({(config.teachers || []).length})
+                </option>
+                <option value="Accounts">
+                  Accounts ({(config.students || []).length})
+                </option>
+              </select>
+            </label>
+
+            <div className="teacher-post-list">
+              {filteredBulkItems.length === 0 ? (
+                <p className="teacher-muted">
+                  No items available in this category.
+                </p>
+              ) : (
+                filteredBulkItems.map((item) => {
+                  const checked = selectedIds.includes(item.uid);
+                  return (
+                    <div className="teacher-post-item" key={item.uid}>
+                      <div style={{ width: "100%" }}>
+                        <label
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleBulkSelection(item.uid)}
+                          />
+                          <span>
+                            <strong>[{item.category}]</strong> {item.title}
+                          </span>
+                        </label>
+
+                        {checked && (
+                          <div style={{ marginTop: 8 }}>
+                            <label>
+                              Type DELETE THIS to confirm deleting this item
+                              <input
+                                type="text"
+                                value={itemConfirmMap[item.uid] || ""}
+                                onChange={(e) =>
+                                  setItemConfirmMap((prev) => ({
+                                    ...prev,
+                                    [item.uid]: e.target.value,
+                                  }))
+                                }
+                                placeholder="DELETE THIS"
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {selectedBulkItems.length > 0 && (
+              <div className="teacher-row-two">
+                <label>
+                  Teacher password (1st entry)
+                  <input
+                    type="password"
+                    value={confirmPassOne}
+                    onChange={(e) => setConfirmPassOne(e.target.value)}
+                    placeholder="Enter teacher password"
+                    autoComplete="current-password"
+                  />
+                </label>
+                <label>
+                  Teacher password (2nd entry)
+                  <input
+                    type="password"
+                    value={confirmPassTwo}
+                    onChange={(e) => setConfirmPassTwo(e.target.value)}
+                    placeholder="Re-enter teacher password"
+                    autoComplete="current-password"
+                  />
+                </label>
+              </div>
+            )}
+
+            {bulkError && (
+              <div className="form-error" role="alert">
+                {bulkError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="teacher-danger-btn"
+              disabled={!canRunBulkDelete}
+            >
+              {deletingBulk
+                ? "Deleting..."
+                : `Delete selected (${selectedBulkItems.length})`}
+            </button>
+          </form>
         </div>
       )}
 
@@ -1304,110 +1750,79 @@ export default function TeacherDashboard({
       )}
 
       {activeTab === "settings" && (
-        <div className="teacher-grid-two">
-          <div className="teacher-card">
-            <h2>Class &amp; rotation settings</h2>
-            <form className="teacher-form" onSubmit={handleSaveSettings}>
-              <div className="teacher-row-two">
-                <label>
-                  Class name
-                  <input
-                    value={classNameInput}
-                    onChange={(e) => setClassNameInput(e.target.value)}
-                    maxLength={40}
-                  />
-                </label>
-                <label>
-                  Section
-                  <input
-                    value={sectionInput}
-                    onChange={(e) => setSectionInput(e.target.value)}
-                    maxLength={20}
-                  />
-                </label>
-              </div>
+        <div className="teacher-card">
+          <h2>Class &amp; rotation settings</h2>
+          <form className="teacher-form" onSubmit={handleSaveSettings}>
+            <div className="teacher-row-two">
               <label>
-                Total students
+                Class name
+                <input
+                  value={classNameInput}
+                  onChange={(e) => setClassNameInput(e.target.value)}
+                  maxLength={40}
+                />
+              </label>
+              <label>
+                Section
+                <input
+                  value={sectionInput}
+                  onChange={(e) => setSectionInput(e.target.value)}
+                  maxLength={20}
+                />
+              </label>
+            </div>
+            <label>
+              Total students
+              <input
+                type="number"
+                min="1"
+                max="200"
+                value={totalStudentsInput}
+                onChange={(e) => setTotalStudentsInput(e.target.value)}
+              />
+            </label>
+            <div className="teacher-row-two">
+              <label>
+                Turn anchor date
+                <input
+                  type="date"
+                  value={anchorDateInput}
+                  onChange={(e) => setAnchorDateInput(e.target.value)}
+                />
+              </label>
+              <label>
+                Anchor roll no.
                 <input
                   type="number"
                   min="1"
-                  max="200"
-                  value={totalStudentsInput}
-                  onChange={(e) => setTotalStudentsInput(e.target.value)}
+                  max={Math.max(1, Number(totalStudentsInput) || 40)}
+                  value={anchorRollInput}
+                  onChange={(e) => setAnchorRollInput(e.target.value)}
                 />
               </label>
-              <div className="teacher-row-two">
-                <label>
-                  Turn anchor date
-                  <input
-                    type="date"
-                    value={anchorDateInput}
-                    onChange={(e) => setAnchorDateInput(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Anchor roll no.
-                  <input
-                    type="number"
-                    min="1"
-                    max={Math.max(1, Number(totalStudentsInput) || 40)}
-                    value={anchorRollInput}
-                    onChange={(e) => setAnchorRollInput(e.target.value)}
-                  />
-                </label>
-              </div>
-              <label>
-                New teacher passcode (optional)
-                <input
-                  type="password"
-                  value={newPasscode}
-                  onChange={(e) => setNewPasscode(e.target.value)}
-                  placeholder="Leave blank to keep current"
-                />
-              </label>
-              <button
-                type="submit"
-                className="teacher-primary-btn"
-                disabled={savingSettings}
-              >
-                {savingSettings ? "Saving..." : "Save settings"}
-              </button>
-            </form>
-          </div>
-
-          <div className="teacher-card">
-            <h2>Subjects</h2>
-            <form className="subject-manager-row" onSubmit={handleAddSubject}>
-              <input
-                value={newSubjectName}
-                onChange={(e) => setNewSubjectName(e.target.value)}
-                placeholder="Add subject"
-                maxLength={40}
-              />
-              <button type="submit" className="teacher-primary-btn">
-                Add
-              </button>
-            </form>
-            <div className="subject-manager-chips">
-              {(config.subjects || []).map((subj) => (
-                <span className="subject-chip-item" key={subj}>
-                  {subj}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${subj}`}
-                    onClick={() => handleRemoveSubject(subj)}
-                  >
-                    x
-                  </button>
-                </span>
-              ))}
             </div>
-          </div>
+            <label>
+              New teacher passcode (optional)
+              <input
+                type="password"
+                value={newPasscode}
+                onChange={(e) => setNewPasscode(e.target.value)}
+                placeholder="Leave blank to keep current"
+              />
+            </label>
+            <button
+              type="submit"
+              className="teacher-primary-btn"
+              disabled={savingSettings}
+            >
+              {savingSettings ? "Saving..." : "Save settings"}
+            </button>
+          </form>
         </div>
       )}
 
       {toast && (
-        <div className="teacher-toast" role="status">
+        <div className="teacher-toast rgb-border" role="status">
           {toast}
         </div>
       )}
