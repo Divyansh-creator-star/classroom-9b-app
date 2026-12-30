@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "./lib/firebase";
+import { useTheme } from "./hooks/useTheme";
 import TeacherDashboard, {
   computeTurnInfo,
   isTeacherUnlocked,
@@ -18,6 +19,7 @@ import { uploadToCloudinary } from "./lib/cloudinary";
 import "./style.css";
 import "./teacher.css";
 import "./mobile.css";
+import "./styles/theme-rgb.css";
 
 const CONFIG_KEY = "class9b-config";
 const PROFILE_KEY = "class9b-profile";
@@ -1718,6 +1720,7 @@ function Composer({
 }
 
 function App({ onOpenTeacherMode }) {
+  const { theme, toggleTheme } = useTheme();
   const [config, setConfig] = useState(getClassConfig);
   const classLabel = useMemo(() => formatClassLabel(config), [config]);
 
@@ -2129,6 +2132,14 @@ function App({ onOpenTeacherMode }) {
               </button>
             </div>
 
+            <button
+              type="button"
+              className="text-button rgb-border"
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? "Light mode" : "Dark mode"}
+            </button>
+
             <nav className="mobile-drawer-nav">
               <button
                 type="button"
@@ -2289,6 +2300,14 @@ function App({ onOpenTeacherMode }) {
         </nav>
 
         <div className="sidebar-bottom">
+          <button
+            type="button"
+            className="text-button rgb-border"
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
+
           <div className="class-card">
             <div className="class-card-top">
               <span className="live-dot" /> YOUR CLASS
@@ -2367,6 +2386,13 @@ function App({ onOpenTeacherMode }) {
           </div>
 
           <div className="topbar-right">
+            <button
+              type="button"
+              className="text-button rgb-border"
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? "Light mode" : "Dark mode"}
+            </button>
             <span className="date-label">{dateText}</span>
             <ProfileAvatar profile={profile} className="top-avatar" />
           </div>
@@ -2532,7 +2558,7 @@ function App({ onOpenTeacherMode }) {
                       </button>
                     </section>
 
-                    <section className="hero-banner">
+                    <section className="hero-banner rgb-border">
                       <div className="hero-copy">
                         <span className="hero-kicker">
                           <Icon name="spark" size={15} /> TODAY'S CLASS TURN
