@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { useAppUpdate } from "../hooks/useAppUpdate";
 import {
   getSettingsDoc,
   saveSettingsDoc,
@@ -413,6 +414,15 @@ export default function TeacherDashboard({
   const [toast, setToast] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
 
+  const {
+    latestBuild,
+    updateAvailable,
+    checking: checkingUpdate,
+    updating: applyingUpdate,
+    checkForUpdate,
+    performUpdate,
+  } = useAppUpdate();
+
   const [postType, setPostType] = useState("work");
   const [postSubject, setPostSubject] = useState(DEFAULT_SUBJECTS[0]);
   const [postTitle, setPostTitle] = useState("");
@@ -476,6 +486,19 @@ export default function TeacherDashboard({
   }, [config.className, config.sectionName]);
 
   const turnInfo = useMemo(() => computeTurnInfo(config, new Date()), [config]);
+
+  async function handleTeacherUpdateApp() {
+    if (updateAvailable) {
+      await performUpdate();
+      return;
+    }
+    const foundNew = await checkForUpdate();
+    if (foundNew) {
+      await performUpdate();
+    } else {
+      setToast("App is already up to date with GitHub.");
+    }
+  }
 
   useEffect(() => {
     setClassNameInput(config.className);
@@ -984,6 +1007,14 @@ export default function TeacherDashboard({
     }
   }
 
+  const updateButtonLabel = applyingUpdate
+    ? "Updating..."
+    : checkingUpdate
+      ? "Checking..."
+      : updateAvailable
+        ? `Update App${latestBuild?.shortSha ? ` (${latestBuild.shortSha})` : " (New)"}`
+        : "Update App";
+
   return (
     <div className="teacher-shell">
       <header className="teacher-topbar rgb-border rgb-banner">
@@ -997,6 +1028,16 @@ export default function TeacherDashboard({
               ? "Today: Holiday"
               : `Today's Turn: Roll ${turnInfo.turnRoll}`}
           </span>
+          <button
+            type="button"
+            className={
+              updateAvailable ? "teacher-primary-btn rgb-pill" : "teacher-secondary-btn"
+            }
+            disabled={checkingUpdate || applyingUpdate}
+            onClick={handleTeacherUpdateApp}
+          >
+            {updateButtonLabel}
+          </button>
           {onOpenStudentBoard && (
             <button
               type="button"
