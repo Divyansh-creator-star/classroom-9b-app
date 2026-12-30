@@ -192,6 +192,8 @@ function normalizeConfig(saved) {
         : typeof saved?.teacherPasscode === "string"
           ? saved.teacherPasscode
           : "",
+    teacherPasscode:
+      typeof saved?.teacherPasscode === "string" ? saved.teacherPasscode : "",
   };
 }
 
@@ -325,12 +327,17 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         ...(cloudSettings || {}),
       });
 
-      const storedHash =
-        merged.teacherPasscodeHash || localCfg.teacherPasscodeHash || "";
+      const storedSecret =
+        merged.teacherPasscodeHash ||
+        localCfg.teacherPasscodeHash ||
+        merged.teacherPasscode ||
+        localCfg.teacherPasscode ||
+        cloudSettings?.teacherPasscode ||
+        "";
       let ok = false;
 
-      if (storedHash) {
-        ok = await verifySecret(passcode, storedHash);
+      if (storedSecret) {
+        ok = await verifySecret(passcode, storedSecret);
       } else if (envCode) {
         ok = constantTimeEqual(passcode, envCode);
       } else {
