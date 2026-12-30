@@ -626,6 +626,352 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
           </div>
         )}
 
+        <div
+          style={{
+            display: "flex",
+            gap: 10,
+            marginTop: 14,
+            marginBottom: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          {checkFailed && !cloudHash ? (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => loadCloudPasscode(null)}
+              disabled={checkingCloud || submitting}
+            >
+              Retry
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={checkingCloud || submitting}
+            >
+              {submitting ? "Saving..." : isSetup ? "Save & Open" : "Unlock"}
+            </button>
+          )}
+          {onCancel && (
+            <button
+              type="button"
+              className="teacher-secondary-btn"
+              onClick={onCancel}
+              disabled={submitting}
+            >
+              Back to Student Board
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function TeacherDashboard({
+  onOpenStudentBoard,
+  onLockTeacherMode,
+}) {
+  const [config, setConfig] = useState(getClassConfig);
+  const classLabel = useMemo(() => formatClassLabel(config), [config]);
+
+  const [entries, setEntries] = useState([]);
+  const [chatrage.getItem(TEACHER_SESSION_KEY) !== "1") return false;
+    const lastActive = Number(
+      sessionStorage.getItem(TEACHER_LAST_ACTIVE_KEY) || "0",
+    );
+    if (!lastActive || Date.now() - lastActive > AUTO_LOCK_MS) {
+      sessionStorage.removeItem(TEACHER_SESSION_KEY);
+      sessionStorage.removeItem(TEACHER_LAST_ACTIVE_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function setTeacherUnlocked(unlocked) {
+  try {
+    if (unlocked) {
+      sessionStorage.setItem(TEACHER_SESSION_KEY, "1");
+      sessionStorage.setItem(TEACHER_LAST_ACTIVE_KEY, String(Date.now()));
+    } else {
+      sessionStorage.removeItem(TEACHER_SESSION_KEY);
+      sessionStorage.removeItem(TEACHER_LAST_ACTIVE_KEY);
+    }
+  } catch {}
+}
+
+function toIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function isWeekend(date) {
+  const day = date.getDay();
+  return day === 0 || day === 6;
+}
+
+function matchesHolidayItem(date, item) {
+  const targetIso = toIsoDate(date);
+  if (item?.startDate) {
+    const start = item.startDate;
+    const end = item.endDate || item.startDate;
+    return targetIso >= start && targetIso <= end;
+  }
+  if (typeof item?.month === "number" && typeof item?.day === "number") {
+    return (
+      Number(item.month) === date.getMonth() &&
+      Number(item.day) === date.getDate()
+    );
+  }
+  return false;
+}
+
+export function isHolidayDate(date, holidays = []) {
+  if (isWeekend(date)) return true;
+  return (holidays || []).some((item) => matchesHolidayItem(date, item));
+}
+
+function countSchoolDays(startDate, endDate, holidays = []) {
+  const start = new Date(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    startDate.getDate(),
+  );
+  const end = new Date(
+    endDate.getFullYear(),
+    endDate.getMonth(),
+    endDate.getDate(),
+  );
+  if (end < start) return 0;
+
+  let count = 0;
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    if (!isHolidayDate(cursor, holidays)) {
+      count += 1;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return count;
+}
+
+export function computeTurnInfo(config, date = TODAY) {
+  const totalStudents = Math.max(1, Number(config.totalStudents) || 40);
+  const holidays = Array.isArray(config.holidays) ? config.holidays : [];
+  const weekendToday = isWeekend(date);
+  const holidayToday = isHolidayDate(date, holidays);
+  const schoolDayNum = Math.max(1, countSchoolDays(TERM_START, date, holidays));
+
+  if (holidayToday) {
+    return {
+      isHoliday: true,
+      isWeekend: weekendToday,
+      turnRoll: null,
+      schoolDayNum,
+    };
+  }
+
+  const anchor = config.turnAnchor;
+  if (anchor && anchor.anchorRoll) {
+    const baseRoll = Math.min(
+      totalStudents,
+      Math.max(1, Number(anchor.anchorRoll)),
+    );
+    const baseDay = Math.max(1, Number(anchor.anchorSchoolDay) || schoolDayNum);
+    const elapsed = Math.max(0, schoolDayNum - baseDay);
+    const turnRoll = ((baseRoll - 1 + elapsed) % totalStudents) + 1;
+    return { isHoliday: false, isWeekend: false, turnRoll, schoolDayNum };
+  }
+
+  const turnRoll = ((schoolDayNum - 1) % totalStudents) + 1;
+  return { isHoliday: false, isWeekend: false, turnRoll, schoolDayNum };
+}
+
+function formatHolidayRange(item) {
+  if (item?.startDate) {
+    if (!item.endDate || item.endDate === item.startDate) {
+      return item.startDate;
+    }
+    return `${item.startDate} to ${item.endDate}`;
+  }
+  return `Month ${Number(item.month) + 1}, Day ${item.day}`;
+}
+
+export function TeacherPasswordGate({ onUnlocked, onCancel }) {
+  const [cloudHash, setCloudHash] = useState(() =>
+    String(
+      getClassConfig()?.teacherPasscodeHash || sharedCloudPasscodeHash || "",
+    ).trim(),
+  );
+  const [checkingCloud, setCheckingCloud] = useState(true);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadCloudPasscode = useCallback(async (isMountedRef) => {
+    setCheckingCloud(true);
+    setCheckFailed(false);
+    setError("");
+
+    try {
+      const secret = await fetchSharedCloudPasscodeHash();
+      if (isMountedRef && !isMountedRef.current) return;
+      if (secret) {
+        setCloudHash(secret);
+      }
+    } catch (err) {
+      if (isMountedRef && !isMountedRef.current) return;
+      setCheckFailed(true);
+      setError(
+        err?.message ||
+          "Could not check cloud passcode. Check your connection and try again.",
+      );
+    } finally {
+      if (!isMountedRef || isMountedRef.current) {
+        setCheckingCloud(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const mountedRef = { current: true };
+    loadCloudPasscode(mountedRef);
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadCloudPasscode]);
+
+  const isSetup = !cloudHash && !checkFailed;
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (checkingCloud || submitting) return;
+    setError("");
+    setSubmitting(true);
+
+    try {
+      let latestHash = cloudHash;
+      try {
+        const fetched = await fetchSharedCloudPasscodeHash();
+        if (fetched) {
+          latestHash = fetched;
+          setCloudHash(fetched);
+          setCheckFailed(false);
+        }
+      } catch (err) {
+        if (!latestHash) {
+          setCheckFailed(true);
+          setError(
+            err?.message ||
+              "Network check timed out. Tap Retry to check cloud settings again.",
+          );
+          return;
+        }
+      }
+
+      if (latestHash) {
+        const valid = await verifySecret(password, latestHash);
+        if (!valid) {
+          setError("Incorrect teacher passcode.");
+          return;
+        }
+        setTeacherUnlocked(true);
+        onUnlocked();
+        return;
+      }
+
+      if (checkFailed) {
+        setError(
+          "Could not verify whether a password already exists. Tap Retry first.",
+        );
+        return;
+      }
+
+      if (password.trim().length < 4) {
+        setError("Choose a teacher password of at least 4 characters.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+      await saveTeacherPassword(password.trim());
+      setCloudHash(sharedCloudPasscodeHash);
+      onUnlocked();
+    } catch (err) {
+      setError(err?.message || "Could not save teacher password.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <form className="profile-modal" onSubmit={handleSubmit}>
+        <span className="eyebrow">TEACHER SECURITY · CLOUD SYNCED</span>
+        <h2>
+          {checkingCloud
+            ? "Checking teacher passcode..."
+            : checkFailed && !cloudHash
+              ? "Connection check failed"
+              : isSetup
+                ? "Create shared teacher password"
+                : "Enter teacher password"}
+        </h2>
+        <p>
+          {checkingCloud
+            ? "Checking cloud class settings..."
+            : checkFailed && !cloudHash
+              ? "We could not reach cloud settings in time. Retry before creating a new password."
+              : isSetup
+                ? "Set one teacher password for this class. Other phones will use this same password."
+                : "Enter your teacher password to open the Teacher Dashboard."}
+        </p>
+
+        {!checkFailed || cloudHash ? (
+          <>
+            <label>
+              {isSetup ? "New teacher password" : "Teacher password"}
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                disabled={checkingCloud || submitting}
+                required
+              />
+            </label>
+
+            {!checkingCloud && isSetup && (
+              <label>
+                Confirm password
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  disabled={submitting}
+                  required
+                />
+              </label>
+            )}
+          </>
+        ) : null}
+
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
+
         <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
           {checkFailed && !cloudHash ? (
             <button
