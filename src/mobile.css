@@ -1,17 +1,42 @@
 @media (max-width: 820px) {
   .page-wrap {
-    padding: 16px 14px 24px;
+    padding: 16px 14px 28px;
     gap: 16px;
   }
 
   .topbar {
     padding: 0 12px;
     height: 58px;
-    gap: 10px;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mobile-menu-trigger {
+    flex-shrink: 0;
+  }
+
+  .mobile-brand {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.95rem;
   }
 
   .topbar-right {
     gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .topbar-right .text-button {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .top-avatar {
+    width: 32px;
+    height: 32px;
   }
 
   .welcome-row h1,
@@ -92,6 +117,14 @@
 
   .class-roll-fields {
     grid-template-columns: 1fr 100px;
+  }
+
+  .mobile-nav {
+    z-index: 40;
+  }
+
+  .mobile-nav button {
+    touch-action: manipulation;
   }
 
   .toast,
