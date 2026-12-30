@@ -52,7 +52,9 @@ function EntryCard({ entry, profile, onReply, onCopy }) {
 
       <div className="entry-top">
         <span
-          className={`subject-dot ${String(entry.subject || "general").toLowerCase().replaceAll(" ", "-")}`}
+          className={`subject-dot ${String(entry.subject || "general")
+            .toLowerCase()
+            .replaceAll(" ", "-")}`}
         />
 
         <span className="entry-subject">{entry.subject}</span>
@@ -128,7 +130,7 @@ function EntryCard({ entry, profile, onReply, onCopy }) {
                     aria-label="Write a reply"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Write a helpful reply…"
+                    placeholder="Write a helpful reply..."
                     autoFocus
                   />
 
@@ -138,6 +140,7 @@ function EntryCard({ entry, profile, onReply, onCopy }) {
                 </form>
               ) : (
                 <button
+                  type="button"
                   className="reply-button"
                   onClick={() => setReplying(true)}
                 >
@@ -159,6 +162,7 @@ function EntryCard({ entry, profile, onReply, onCopy }) {
 
         {!isDoubt && (
           <button
+            type="button"
             onClick={() => {
               navigator.clipboard?.writeText(`${entry.title} — ${entry.body}`);
               onCopy?.();
@@ -323,6 +327,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
 
         <nav className="main-nav" aria-label="Main navigation">
           <button
+            type="button"
             className={page === "home" ? "nav-item active" : "nav-item"}
             onClick={() => {
               setPage("home");
@@ -333,6 +338,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
           </button>
 
           <button
+            type="button"
             className={page === "history" ? "nav-item active" : "nav-item"}
             onClick={() => {
               setPage("history");
@@ -344,6 +350,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
           </button>
 
           <button
+            type="button"
             className={page === "doubts" ? "nav-item active" : "nav-item"}
             onClick={() => {
               setPage("doubts");
@@ -355,6 +362,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
           </button>
 
           <button
+            type="button"
             className={page === "dates" ? "nav-item active" : "nav-item"}
             onClick={() => setPage("dates")}
           >
@@ -381,6 +389,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
 
           {profile?.name ? (
             <button
+              type="button"
               className="profile-chip"
               onClick={() => setShowProfile(true)}
               title="Edit your student profile"
@@ -396,6 +405,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
             </button>
           ) : (
             <button
+              type="button"
               className="profile-chip"
               onClick={() => setShowProfile(true)}
             >
@@ -473,6 +483,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
                 </div>
 
                 <button
+                  type="button"
                   className="primary-button"
                   onClick={() => setShowProfile(true)}
                 >
@@ -506,17 +517,18 @@ export function StudentBoard({ onOpenTeacherMode }) {
                     </div>
 
                     <button
+                      type="button"
                       className="primary-button"
                       onClick={() => openComposer("work")}
                     >
-                      <Icon name="plus" /> Share today’s work
+                      <Icon name="plus" /> Share today&apos;s work
                     </button>
                   </section>
 
                   <section className="hero-banner">
                     <div className="hero-copy">
                       <span className="hero-kicker">
-                        <Icon name="spark" size={15} /> TODAY’S CLASS TURN
+                        <Icon name="spark" size={15} /> TODAY&apos;S CLASS TURN
                       </span>
 
                       <h2>
@@ -526,12 +538,13 @@ export function StudentBoard({ onOpenTeacherMode }) {
                       </h2>
 
                       <p>
-                        Today’s turn belongs to{" "}
+                        Today&apos;s turn belongs to{" "}
                         <strong>Roll no. {turnRoll}</strong>. Add your work
-                        whenever you’re ready.
+                        whenever you&apos;re ready.
                       </p>
 
                       <button
+                        type="button"
                         className="hero-link"
                         onClick={() => setPage("history")}
                       >
@@ -547,7 +560,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
                       <div className="turn-number">
                         <small>ROLL NO.</small>
                         <strong>{String(turnRoll).padStart(2, "0")}</strong>
-                        <span>TODAY’S TURN</span>
+                        <span>TODAY&apos;S TURN</span>
                       </div>
                     </div>
 
@@ -633,4 +646,369 @@ export function StudentBoard({ onOpenTeacherMode }) {
                     <p>
                       {page === "doubts"
                         ? "No question is too small. Help each other figure it out."
-            
+                        : "A growing record of what our class has been learning."}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() =>
+                      openComposer(page === "doubts" ? "doubt" : "work")
+                    }
+                  >
+                    <Icon name="plus" />
+                    {page === "doubts"
+                      ? "Ask a doubt"
+                      : "Share today's work"}
+                  </button>
+                </section>
+              )}
+
+              <section className="feed-section">
+                <div className="section-heading">
+                  <div>
+                    <span className="section-overline">
+                      {page === "doubts"
+                        ? "LEARN TOGETHER"
+                        : page === "history"
+                          ? "LOOK HOW FAR WE'VE COME"
+                          : "FROM YOUR CLASSMATES"}
+                    </span>
+
+                    <h2>
+                      {page === "doubts"
+                        ? "Questions & answers"
+                        : page === "history"
+                          ? "The classwork archive"
+                          : "Latest from 9B"}
+
+                      <span className="heading-count">
+                        {page === "doubts"
+                          ? doubtEntries.length
+                          : workEntries.length}
+                      </span>
+                    </h2>
+                  </div>
+
+                  {page === "home" && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setPage("history")}
+                    >
+                      View all work <Icon name="arrow" size={15} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="feed-tools">
+                  <div className="subject-tabs" role="tablist">
+                    {SUBJECTS.map((item) => (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={subject === item}
+                        className={
+                          subject === item
+                            ? "subject-tab selected"
+                            : "subject-tab"
+                        }
+                        key={item}
+                        onClick={() => setSubject(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="search-box">
+                    <Icon name="search" size={17} />
+
+                    <input
+                      ref={searchInputRef}
+                      aria-label="Search class posts"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search posts"
+                    />
+
+                    <kbd>⌘ K</kbd>
+                  </label>
+                </div>
+
+                <div className="entry-list">
+                  {loading ? (
+                    <div className="empty-state">Loading your class board...</div>
+                  ) : visibleEntries.length ? (
+                    visibleEntries.map((entry) => (
+                      <EntryCard
+                        key={entry.id}
+                        entry={entry}
+                        profile={profile}
+                        onCopy={() => setToast("Copied post details!")}
+                        onReply={async (reply) => {
+                          const updated = {
+                            ...entry,
+                            replies: [...(entry.replies || []), reply],
+                          };
+
+                          await saveEntry(updated);
+
+                          setEntries((items) =>
+                            items.map((item) =>
+                              item.id === entry.id ? updated : item,
+                            ),
+                          );
+
+                          setToast("Reply added. Nice one!");
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <div className="empty-state">
+                      <span className="empty-mark">
+                        <Icon
+                          name={page === "doubts" ? "question" : "book"}
+                          size={24}
+                        />
+                      </span>
+
+                      <strong>
+                        {query
+                          ? "No matches this time."
+                          : page === "doubts"
+                            ? "No doubts in this subject yet."
+                            : "A fresh page, waiting for your class."}
+                      </strong>
+
+                      <span>
+                        {query
+                          ? "Try a different search or subject."
+                          : "Be the first to share something with 9B."}
+                      </span>
+
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() =>
+                          openComposer(page === "doubts" ? "doubt" : "work")
+                        }
+                      >
+                        <Icon name="plus" size={16} /> Create a post
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {page === "home" && (
+                  <div className="load-more-row">
+                    <span>Showing the latest class updates</span>
+
+                    <button
+                      type="button"
+                      onClick={() => setPage("history")}
+                    >
+                      Open full archive <Icon name="arrow" size={15} />
+                    </button>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          <footer className="page-footer">
+            <span>Made for 9B, with care.</span>
+            <span>Your posts stay on this device in this preview.</span>
+          </footer>
+        </div>
+      </main>
+
+      <aside className="right-rail">
+        <div className="rail-title">
+          <span>THE DAILY ROTATION</span>
+          <button
+            type="button"
+            aria-label="More information about turns"
+            title="The roll number changes each school day."
+          >
+            i
+          </button>
+        </div>
+
+        <div className="rotation-card">
+          <div className="rotation-head">
+            <span className="rotation-date">
+              {TODAY.toLocaleDateString("en-IN", {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+              })}
+            </span>
+
+            <span className="rotation-pill">
+              <i /> IN PROGRESS
+            </span>
+          </div>
+
+          <div className="current-turn">
+            <div className="current-roll">
+              {String(turnRoll).padStart(2, "0")}
+            </div>
+
+            <div>
+              <span>ON THE BOARD TODAY</span>
+              <strong>Roll no. {turnRoll}</strong>
+              <small>It&apos;s your turn to shine</small>
+            </div>
+          </div>
+
+          <div className="rotation-divider" />
+
+          <div className="up-next-label">COMING UP NEXT</div>
+
+          <div className="next-student">
+            <span className="next-number">
+              {String(turnRoll === totalStudents ? 1 : turnRoll + 1).padStart(
+                2,
+                "0",
+              )}
+            </span>
+
+            <span>
+              Roll no. {turnRoll === totalStudents ? 1 : turnRoll + 1}
+            </span>
+            <span className="next-day">Next school day</span>
+          </div>
+
+          <div className="rotation-progress">
+            <div style={{ width: `${(turnRoll / totalStudents) * 100}%` }} />
+          </div>
+
+          <div className="rotation-foot">
+            <span>ROLL 01</span>
+            <span>ROLL {totalStudents}</span>
+          </div>
+        </div>
+
+        <div className="rail-tip">
+          <span className="tip-icon">
+            <Icon name="spark" size={17} />
+          </span>
+
+          <div>
+            <strong>A little reminder</strong>
+            <p>
+              Share clear photos of your work, and keep classmates&apos;
+              personal details private.
+            </p>
+          </div>
+        </div>
+
+        <div className="rail-cta">
+          <span className="cta-doodle">
+            <Icon name="question" size={23} />
+          </span>
+
+          <div>
+            <strong>Stuck on something?</strong>
+            <p>Ask your class. Someone might know just the trick.</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPage("doubts");
+              setSubject("All subjects");
+            }}
+          >
+            Visit doubt corner <Icon name="arrow" size={14} />
+          </button>
+        </div>
+
+        <div className="privacy-note">
+          NO PASSWORDS. NO FUSS.
+          <br />
+          <span>This preview saves data to this browser only.</span>
+        </div>
+      </aside>
+
+      {showComposer && (
+        <ComposerModal
+          type={composeType}
+          profile={profile}
+          onClose={() => setShowComposer(false)}
+          onSave={addEntry}
+          onNeedProfile={() => {
+            setShowComposer(false);
+            setShowProfile(true);
+          }}
+        />
+      )}
+
+      {(!profile || showProfile) && (
+        <ProfileModal
+          profile={profile}
+          totalStudents={totalStudents}
+          onSave={(value) => {
+            localStorage.setItem(PROFILE_KEY, JSON.stringify(value));
+            setProfile(value);
+            setShowProfile(false);
+            setToast("You're all set. Welcome to 9B!");
+          }}
+          onClose={() => {
+            setShowProfile(false);
+            if (!profile) {
+              setProfile({});
+            }
+          }}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          <Icon name="check" size={17} />
+          {toast}
+        </div>
+      )}
+
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        <button
+          type="button"
+          className={page === "home" ? "mobile-nav-active" : ""}
+          onClick={() => setPage("home")}
+        >
+          <Icon name="home" />
+          <span>Home</span>
+        </button>
+
+        <button
+          type="button"
+          className={page === "history" ? "mobile-nav-active" : ""}
+          onClick={() => setPage("history")}
+        >
+          <Icon name="book" />
+          <span>Archive</span>
+        </button>
+
+        <button
+          type="button"
+          className={page === "doubts" ? "mobile-nav-active" : ""}
+          onClick={() => setPage("doubts")}
+        >
+          <Icon name="question" />
+          <span>Doubts</span>
+        </button>
+
+        <button
+          type="button"
+          className={page === "dates" ? "mobile-nav-active" : ""}
+          onClick={() => setPage("dates")}
+        >
+          <Icon name="calendar" />
+          <span>Dates</span>
+        </button>
+      </nav>
+    </div>
+  );
+}
