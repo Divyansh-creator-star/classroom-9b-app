@@ -572,6 +572,52 @@ function Icon({ name, size = 19 }) {
   return icons[name] || null;
 }
 
+function FeedSkeletonList({ count = 2 }) {
+  return (
+    <>
+      {Array.from({ length: count }).map((_, idx) => (
+        <article className="entry-card" aria-hidden="true" key={idx}>
+          <div className="entry-accent" />
+          <div className="entry-main">
+            <div className="entry-avatar avatar-0" />
+            <div className="entry-content" style={{ width: "100%" }}>
+              <div
+                style={{
+                  height: 14,
+                  width: "35%",
+                  borderRadius: 6,
+                  background: "currentColor",
+                  opacity: 0.14,
+                  marginBottom: 10,
+                }}
+              />
+              <div
+                style={{
+                  height: 18,
+                  width: "65%",
+                  borderRadius: 6,
+                  background: "currentColor",
+                  opacity: 0.18,
+                  marginBottom: 8,
+                }}
+              />
+              <div
+                style={{
+                  height: 13,
+                  width: "90%",
+                  borderRadius: 6,
+                  background: "currentColor",
+                  opacity: 0.12,
+                }}
+              />
+            </div>
+          </div>
+        </article>
+      ))}
+    </>
+  );
+}
+
 function NoUpdatePopup({ onClose }) {
   return (
     <div
@@ -713,8 +759,10 @@ function EntryCard({
 }) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const isDoubt = entry.type === "doubt";
+  const replyCount = Array.isArray(entry.replies) ? entry.replies.length : 0;
   const authorName = sanitizeText(entry.name, 60) || "Student";
   const subjectName = sanitizeText(entry.subject, 40) || "General";
   const initials = authorName
@@ -745,6 +793,11 @@ function EntryCard({
         <span className={isDoubt ? "type-pill doubt-pill" : "type-pill"}>
           {isDoubt ? "QUESTION" : "CLASSWORK"}
         </span>
+        {isDoubt && (
+          <span className="type-pill">
+            {replyCount > 0 ? `${replyCount} ANSWER${replyCount > 1 ? "S" : ""}` : "OPEN"}
+          </span>
+        )}
         <span className="entry-time">{relativeTime(entry.time)}</span>
       </div>
 
@@ -885,11 +938,13 @@ function EntryCard({
             onClick={() => {
               const text = `${sanitizeText(entry.title, 120)} — ${sanitizeText(entry.body, 2000)}`;
               navigator.clipboard?.writeText(text).catch(() => {});
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1800);
               onCopy?.();
             }}
             title="Copy post text"
           >
-            Copy details
+            {copied ? "Copied" : "Copy details"}
           </button>
         )}
       </div>
@@ -912,6 +967,7 @@ function ProfileModal({
   const [name, setName] = useState(profile?.name || "");
   const [roll, setRoll] = useState(profile?.roll ? String(profile.roll) : "");
   const [studentPassword, setStudentPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(
     existingSession?.keepSignedIn ?? profile?.keepSignedIn ?? true,
   );
@@ -1100,16 +1156,26 @@ function ProfileModal({
 
         <label>
           Student password
-          <input
-            type="password"
-            value={studentPassword}
-            onChange={(e) => setStudentPassword(e.target.value)}
-            placeholder={
-              matchedRoster?.passwordHash
-                ? "Enter your student password"
-                : "Teacher-assigned student password"
-            }
-          />
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input
+              type={showPassword ? "text" : "password"}
+              value={studentPassword}
+              onChange={(e) => setStudentPassword(e.target.value)}
+              placeholder={
+                matchedRoster?.passwordHash
+                  ? "Enter your student password"
+                  : "Teacher-assigned student password"
+              }
+              style={{ flex: 1 }}
+            />
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setShowPassword((prev) => !prev)}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
         </label>
 
         <label className="checkbox-row">
@@ -1525,9 +1591,27 @@ function GroupChatPanel({
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const fileRef = useRef(null);
+  const bottomRef = useRef(null);
 
   const currentUserId = `roll-${profile?.roll || "anon"}`;
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [messages.length]);
+
+  useEffect(() => {
+    function onScroll() {
+      const el = bottomRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setShowJumpToLatest(rect.top > window.innerHeight + 120);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [messages.length]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -1613,6 +1697,29 @@ function GroupChatPanel({
             </button>
             <span>{files.length} file(s) attached (max 5 · 10 MB each)</span>
           </div>
+
+          {files.length > 0 && (
+            <div className="selected-files">
+              {files.map((file, index) => (
+                <span key={`${safeKey(file.name)}-${index}`}>
+                  <Icon
+                    name={file.type?.startsWith("video/") ? "video" : "image"}
+                    size={14}
+                  />
+                  {sanitizeText(file.name, 60)}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${sanitizeText(file.name, 60)}`}
+                    onClick={() =>
+                      setFiles((items) => items.filter((_, i) => i !== index))
+                    }
+                  >
+                    <Icon name="close" size={13} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
 
           {error && (
             <div className="form-error" role="alert">
@@ -1701,6 +1808,24 @@ function GroupChatPanel({
             </article>
           );
         })
+      )}
+
+      <div ref={bottomRef} />
+
+      {showJumpToLatest && messages.length > 0 && (
+        <div className="load-more-row">
+          <button
+            type="button"
+            onClick={() =>
+              bottomRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "end",
+              })
+            }
+          >
+            Jump to latest message <Icon name="arrow" size={14} />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -2033,6 +2158,10 @@ function App({ onOpenTeacherMode }) {
     let active = true;
     setLoading(true);
 
+    const safetyTimer = setTimeout(() => {
+      if (active) setLoading(false);
+    }, 1500);
+
     function applyCloudSettings(cloudCfg) {
       if (!active || !cloudCfg) return;
       const merged = normalizeConfig({ ...getClassConfig(), ...cloudCfg });
@@ -2071,6 +2200,7 @@ function App({ onOpenTeacherMode }) {
       (items) => {
         if (!active) return;
         setEntries([...items].sort((a, b) => (b.time || 0) - (a.time || 0)));
+        clearTimeout(safetyTimer);
         setLoading(false);
       },
       null,
@@ -2089,6 +2219,7 @@ function App({ onOpenTeacherMode }) {
 
     return () => {
       active = false;
+      clearTimeout(safetyTimer);
       unsubSettings?.();
       unsubEntries?.();
       unsubChat?.();
@@ -2741,7 +2872,7 @@ function App({ onOpenTeacherMode }) {
           <div className="topbar-right">
             <button
               type="button"
-              className="text-button rgb-border"
+              className="text-button rgb-border desktop-theme-btn"
               onClick={toggleTheme}
             >
               {theme === "dark" ? "Light mode" : "Dark mode"}
@@ -2991,12 +3122,12 @@ function App({ onOpenTeacherMode }) {
                           <Icon name="spark" />
                         </span>
                         <div>
-                          <small>YOUR TURN</small>
+                          <small>YOUR ROLL NO.</small>
                           <strong>
                             {`Roll ${String(profile.roll).padStart(2, "0")}`}
                           </strong>
                         </div>
-                        <span className="stat-note">in the class rotation</span>
+                        <span className="stat-note">in {classLabel}</span>
                       </div>
                     </section>
                   </>
@@ -3104,10 +3235,8 @@ function App({ onOpenTeacherMode }) {
                   </div>
 
                   <div className="entry-list">
-                    {loading ? (
-                      <div className="empty-state">
-                        Loading your class board...
-                      </div>
+                    {loading && entries.length === 0 ? (
+                      <FeedSkeletonList count={2} />
                     ) : visibleEntries.length ? (
                       visibleEntries.map((entry) => (
                         <EntryCard
@@ -3390,19 +3519,19 @@ function App({ onOpenTeacherMode }) {
         </button>
 
         <button
+          className={page === "doubts" ? "mobile-nav-active" : ""}
+          onClick={() => setPage("doubts")}
+        >
+          <Icon name="question" />
+          <span>Doubts</span>
+        </button>
+
+        <button
           className={page === "chat" ? "mobile-nav-active" : ""}
           onClick={() => setPage("chat")}
         >
           <Icon name="send" />
           <span>Chat</span>
-        </button>
-
-        <button
-          className={page === "teachers" ? "mobile-nav-active" : ""}
-          onClick={() => setPage("teachers")}
-        >
-          <Icon name="book" />
-          <span>Teachers</span>
         </button>
       </nav>
     </div>
