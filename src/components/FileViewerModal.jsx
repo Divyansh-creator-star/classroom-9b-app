@@ -58,6 +58,9 @@ export default function FileViewerModal({ file, onClose }) {
   // Annotation state
   const [annotateMode, setAnnotateMode] = useState(false);
   const [tool, setTool] = useState("pen"); // "pen" | "highlight"
+  const [smartTextHighlight, setSmartTextHighlight] = useState(true);
+  const [detectingText, setDetectingText] = useState(false);
+  const [textBoxes, setTextBoxes] = useState([]); // normalized [0..1] { x0, y0, x1, y1, text }
   const [color, setColor] = useState(COLORS[0]);
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [textNote, setTextNote] = useState("");
@@ -67,7 +70,13 @@ export default function FileViewerModal({ file, onClose }) {
   const modalBoxRef = useRef(null);
   const stageRef = useRef(null);
   const mediaBoxRef = useRef(null);
+  const imgRef = useRef(null);
   const canvasRef = useRef(null);
+
+  // Scratch canvas prevents overlapping semi-transparent circles during a single stroke
+  const scratchCanvasRef = useRef(null);
+  const baseBeforeStrokeRef = useRef(null);
+  const strokePointsRef = useRef([]);
 
   const drawingRef = useRef(false);
   const prevPtRef = useRef(null);
@@ -89,6 +98,7 @@ export default function FileViewerModal({ file, onClose }) {
     setRotation(0);
     setAnnotateMode(false);
     setTool("pen");
+    setTextBoxes([]);
     setColor(COLORS[0]);
     setStrokeWidth(4);
     setTextNote("");
@@ -97,6 +107,7 @@ export default function FileViewerModal({ file, onClose }) {
     drawingRef.current = false;
     prevPtRef.current = null;
     midPtRef.current = null;
+    strokePointsRef.current = [];
   }, [file]);
 
   useEffect(() => {
@@ -162,6 +173,80 @@ export default function FileViewerModal({ file, onClose }) {
     };
   }, [syncCanvasResolution, rotation, isFullscreen, annotateMode]);
 
+  const runTextDetection = useCallback(async () => {
+    if (kind !== "image" || !imgRef.current || !sourceInfo.src) return;
+    setDetectingText(true);
+    try {
+      const tesseractMod = await import("tesseract.js");
+      const recognize =
+        tesseractMod.recognize || tesseractMod.default?.recognize;
+      if (!recognize) {
+        setStatusMsg("Install tesseract.js for automatic text detection.");
+        return;
+      }
+
+      const imgEl = imgRef.current;
+      const w = imgEl.naturalWidth || imgEl.width;
+      const h = imgEl.naturalHeight || imgEl.height;
+      if (!w || !h) return;
+
+      const result = await recognize(sourceInfo.src, "eng");
+      const words = result?.data?.words || [];
+
+      // Keep clean printed-like words with decent confidence & consistent box height
+      const boxes = words
+        .filter((item) => {
+          const text = String(item?.text || "").trim();
+          const conf = Number(item?.confidence ?? 0);
+          const b = item?.bbox;
+          if (!text || !b || conf < 55) return false;
+          const bw = b.x1 - b.x0;
+          const bh = b.y1 - b.y0;
+          // Filter out tall/slanted handwriting blobs
+          return bw > 4 && bh > 6 && bh < h * 0.08 && bw / Math.max(1, bh) > 0.35;
+        })
+        .map((item) => ({
+          text: String(item.text || "").trim(),
+          x0: item.bbox.x0 / w,
+          y0: item.bbox.y0 / h,
+          x1: item.bbox.x1 / w,
+          y1: item.bbox.y1 / h,
+        }));
+
+      setTextBoxes(boxes);
+      setStatusMsg(
+        boxes.length > 0
+          ? `Detected ${boxes.length} text blocks for smart highlighting.`
+          : "No printed text blocks detected.",
+      );
+    } catch {
+      setStatusMsg("Text detection unavailable; freehand highlight active.");
+    } finally {
+      setDetectingText(false);
+    }
+  }, [kind, sourceInfo.src]);
+
+  useEffect(() => {
+    if (
+      annotateMode &&
+      tool === "highlight" &&
+      smartTextHighlight &&
+      kind === "image" &&
+      textBoxes.length === 0 &&
+      !detectingText
+    ) {
+      runTextDetection();
+    }
+  }, [
+    annotateMode,
+    tool,
+    smartTextHighlight,
+    kind,
+    textBoxes.length,
+    detectingText,
+    runTextDetection,
+  ]);
+
   function handleRotateOneWay() {
     setRotation((prev) => (prev + 90) % 360);
     setPan({ x: 0, y: 0 });
@@ -192,23 +277,6 @@ export default function FileViewerModal({ file, onClose }) {
     }
   }
 
-  function applyStrokeStyle(ctx) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (tool === "highlight") {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.24;
-      ctx.lineWidth = Math.max(16, strokeWidth * 4) * dpr;
-    } else {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.96;
-      ctx.lineWidth = Math.max(1, strokeWidth) * dpr;
-    }
-  }
-
   function getCanvasPoint(clientX, clientY) {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -221,14 +289,185 @@ export default function FileViewerModal({ file, onClose }) {
     };
   }
 
+  function prepareScratch(canvas) {
+    if (!scratchCanvasRef.current) {
+      scratchCanvasRef.current = document.createElement("canvas");
+    }
+    const scratch = scratchCanvasRef.current;
+    scratch.width = canvas.width;
+    scratch.height = canvas.height;
+    const sctx = scratch.getContext("2d");
+    sctx.clearRect(0, 0, scratch.width, scratch.height);
+
+    const backup = document.createElement("canvas");
+    backup.width = canvas.width;
+    backup.height = canvas.height;
+    const bctx = backup.getContext("2d");
+    bctx.drawImage(canvas, 0, 0);
+    baseBeforeStrokeRef.current = backup;
+
+    return { scratch, sctx };
+  }
+
+  function compositeStrokeToMain(canvas, scratch, isHighlight) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !baseBeforeStrokeRef.current) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(baseBeforeStrokeRef.current, 0, 0);
+
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = isHighlight ? 0.26 : 0.96;
+    ctx.drawImage(scratch, 0, 0);
+    ctx.restore();
+  }
+
+  function isHandwritingStroke(pts, canvas) {
+    if (pts.length < 6) return false;
+    let pathLen = 0;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (let i = 0; i < pts.length; i += 1) {
+      const p = pts[i];
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+      if (i > 0) {
+        pathLen += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+      }
+    }
+
+    const spanW = Math.max(1, maxX - minX);
+    const spanH = Math.max(1, maxY - minY);
+    const straightDist = Math.max(
+      1,
+      Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y),
+    );
+
+    // Loopy/scribbly motion has high winding/path ratio compared to a horizontal highlight line
+    const tortuosity = pathLen / straightDist;
+    const verticalRatio = spanH / Math.max(spanW, canvas.height * 0.04);
+    return tortuosity > 2.35 || verticalRatio > 0.75;
+  }
+
+  function applyDetectedTextHighlight(canvas, scratch, pts) {
+    if (!smartTextHighlight || textBoxes.length === 0 || pts.length < 2) {
+      return false;
+    }
+
+    // If user drew loops/handwriting, do not apply text-band highlight
+    if (isHandwritingStroke(pts, canvas)) {
+      return true; // consume as rejected handwriting
+    }
+
+    const cw = Math.max(1, canvas.width);
+    const ch = Math.max(1, canvas.height);
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+
+    const padY = ch * 0.012;
+    const padX = cw * 0.01;
+    const nMinX = (minX - padX) / cw;
+    const nMaxX = (maxX + padX) / cw;
+    const nMinY = (minY - padY) / ch;
+    const nMaxY = (maxY + padY) / ch;
+
+    const matched = textBoxes.filter((box) => {
+      const overlapsX = box.x1 >= nMinX && box.x0 <= nMaxX;
+      const overlapsY = box.y1 >= nMinY && box.y0 <= nMaxY;
+      return overlapsX && overlapsY;
+    });
+
+    if (matched.length === 0) {
+      return false;
+    }
+
+    const sctx = scratch.getContext("2d");
+    sctx.clearRect(0, 0, scratch.width, scratch.height);
+    sctx.save();
+    sctx.fillStyle = color;
+
+    // Group matched boxes by line (similar y0) and draw clean straight highlight bars
+    const sorted = [...matched].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    const lines = [];
+    for (const box of sorted) {
+      const midY = (box.y0 + box.y1) / 2;
+      const targetLine = lines.find((ln) => {
+        const lMid = (ln.y0 + ln.y1) / 2;
+        return Math.abs(lMid - midY) < Math.max(0.02, (box.y1 - box.y0) * 0.65);
+      });
+      if (targetLine) {
+        targetLine.x0 = Math.min(targetLine.x0, box.x0);
+        targetLine.x1 = Math.max(targetLine.x1, box.x1);
+        targetLine.y0 = Math.min(targetLine.y0, box.y0);
+        targetLine.y1 = Math.max(targetLine.y1, box.y1);
+      } else {
+        lines.push({ ...box });
+      }
+    }
+
+    const extraThickness = Math.max(0, (strokeWidth - 4) * 1.5);
+    for (const ln of lines) {
+      const rx = ln.x0 * cw;
+      const ry = ln.y0 * ch - extraThickness / 2;
+      const rw = Math.max(8, (ln.x1 - ln.x0) * cw);
+      const rh = Math.max(10, (ln.y1 - ln.y0) * ch + extraThickness);
+      const radius = Math.min(6, rh / 3);
+
+      sctx.beginPath();
+      sctx.roundRect(rx, ry, rw, rh, radius);
+      sctx.fill();
+    }
+
+    sctx.restore();
+    compositeStrokeToMain(canvas, scratch, true);
+    return true;
+  }
+
+  function drawOnScratch(sctx, prevPt, currPt, midPt, isHighlight) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    sctx.save();
+    sctx.lineCap = "round";
+    sctx.lineJoin = "round";
+    sctx.strokeStyle = color;
+    sctx.globalAlpha = 1;
+    sctx.lineWidth = isHighlight
+      ? Math.max(16, strokeWidth * 3.8) * dpr
+      : Math.max(1, strokeWidth) * dpr;
+
+    sctx.beginPath();
+    if (midPt) {
+      sctx.moveTo(midPt.x, midPt.y);
+      sctx.quadraticCurveTo(prevPt.x, prevPt.y, currPt.x, currPt.y);
+    } else {
+      sctx.moveTo(prevPt.x, prevPt.y);
+      sctx.lineTo(currPt.x + 0.01, currPt.y + 0.01);
+    }
+    sctx.stroke();
+    sctx.restore();
+  }
+
   function handleCanvasPointerDown(e) {
     if (!annotateMode || kind !== "image") return;
     if (e.pointerType === "touch" && !e.isPrimary) return;
     syncCanvasResolution();
 
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!ctx) return;
+    if (!canvas) return;
 
     e.stopPropagation();
     try {
@@ -239,14 +478,11 @@ export default function FileViewerModal({ file, onClose }) {
     drawingRef.current = true;
     prevPtRef.current = pt;
     midPtRef.current = pt;
+    strokePointsRef.current = [pt];
 
-    ctx.save();
-    applyStrokeStyle(ctx);
-    ctx.beginPath();
-    ctx.moveTo(pt.x, pt.y);
-    ctx.lineTo(pt.x + 0.01, pt.y + 0.01);
-    ctx.stroke();
-    ctx.restore();
+    const { scratch, sctx } = prepareScratch(canvas);
+    drawOnScratch(sctx, pt, pt, null, tool === "highlight");
+    compositeStrokeToMain(canvas, scratch, tool === "highlight");
   }
 
   function handleCanvasPointerMove(e) {
@@ -254,30 +490,29 @@ export default function FileViewerModal({ file, onClose }) {
     if (e.pointerType === "touch" && !e.isPrimary) return;
 
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!ctx || !prevPtRef.current || !midPtRef.current) return;
+    const scratch = scratchCanvasRef.current;
+    if (!canvas || !scratch || !prevPtRef.current || !midPtRef.current) return;
 
     e.preventDefault();
     e.stopPropagation();
 
     const currPt = getCanvasPoint(e.clientX, e.clientY);
+    strokePointsRef.current.push(currPt);
+
     const nextMid = {
       x: (prevPtRef.current.x + currPt.x) / 2,
       y: (prevPtRef.current.y + currPt.y) / 2,
     };
 
-    ctx.save();
-    applyStrokeStyle(ctx);
-    ctx.beginPath();
-    ctx.moveTo(midPtRef.current.x, midPtRef.current.y);
-    ctx.quadraticCurveTo(
-      prevPtRef.current.x,
-      prevPtRef.current.y,
-      nextMid.x,
-      nextMid.y,
+    const sctx = scratch.getContext("2d");
+    drawOnScratch(
+      sctx,
+      prevPtRef.current,
+      nextMid,
+      midPtRef.current,
+      tool === "highlight",
     );
-    ctx.stroke();
-    ctx.restore();
+    compositeStrokeToMain(canvas, scratch, tool === "highlight");
 
     prevPtRef.current = currPt;
     midPtRef.current = nextMid;
@@ -286,8 +521,31 @@ export default function FileViewerModal({ file, onClose }) {
   function handleCanvasPointerUp(e) {
     if (!drawingRef.current) return;
     drawingRef.current = false;
+
+    const canvas = canvasRef.current;
+    const scratch = scratchCanvasRef.current;
+    if (canvas && scratch && tool === "highlight" && smartTextHighlight) {
+      const handledByText = applyDetectedTextHighlight(
+        canvas,
+        scratch,
+        strokePointsRef.current,
+      );
+      if (handledByText && isHandwritingStroke(strokePointsRef.current, canvas)) {
+        // Restore canvas without handwriting when smart text highlight is active
+        if (baseBeforeStrokeRef.current) {
+          const ctx = canvas.getContext("2d");
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(baseBeforeStrokeRef.current, 0, 0);
+        }
+        setStatusMsg("Handwriting ignored in Text Highlight mode.");
+      }
+    }
+
     prevPtRef.current = null;
     midPtRef.current = null;
+    strokePointsRef.current = [];
+    baseBeforeStrokeRef.current = null;
+
     try {
       canvasRef.current?.releasePointerCapture?.(e.pointerId);
     } catch {}
@@ -552,8 +810,8 @@ export default function FileViewerModal({ file, onClose }) {
               flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
-              padding: "10px 12px",
+              gap: 6,
+              padding: "8px 10px",
               background: "#1e293b",
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
@@ -563,7 +821,7 @@ export default function FileViewerModal({ file, onClose }) {
                 display: "flex",
                 flexWrap: "wrap",
                 alignItems: "center",
-                gap: 8,
+                gap: 5,
               }}
             >
               <button
@@ -606,17 +864,17 @@ export default function FileViewerModal({ file, onClose }) {
               flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
+              gap: 6,
               padding: "10px 12px",
               background: "#1e293b",
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
           >
-            <div style={{ minWidth: 0, flex: "1 1 180px" }}>
+            <div style={{ minWidth: 0, flex: "1 1 160px" }}>
               <div
                 style={{
                   fontWeight: 600,
-                  fontSize: 14,
+                  fontSize: 13,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -624,7 +882,7 @@ export default function FileViewerModal({ file, onClose }) {
               >
                 {safeName}
               </div>
-              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 1 }}>
                 {kind.toUpperCase()} · {rotation}° · 2-finger pinch (
                 {Math.round(scale * 100)}%)
               </div>
@@ -635,7 +893,7 @@ export default function FileViewerModal({ file, onClose }) {
                 display: "flex",
                 flexWrap: "wrap",
                 alignItems: "center",
-                gap: 6,
+                gap: 5,
               }}
             >
               <button
@@ -684,8 +942,8 @@ export default function FileViewerModal({ file, onClose }) {
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
-              gap: 8,
-              padding: "10px 12px",
+              gap: 6,
+              padding: "8px 10px",
               background: "#172033",
               borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
             }}
@@ -704,12 +962,32 @@ export default function FileViewerModal({ file, onClose }) {
             >
               Highlight
             </button>
+            {tool === "highlight" && kind === "image" && (
+              <button
+                type="button"
+                disabled={detectingText}
+                onClick={() => {
+                  const next = !smartTextHighlight;
+                  setSmartTextHighlight(next);
+                  if (next && textBoxes.length === 0) {
+                    runTextDetection();
+                  }
+                }}
+                style={pillBtnStyle(smartTextHighlight)}
+              >
+                {detectingText
+                  ? "Scanning Text..."
+                  : smartTextHighlight
+                    ? "Text Highlight: On"
+                    : "Text Highlight: Off"}
+              </button>
+            )}
 
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: 5,
                 flexShrink: 0,
               }}
             >
@@ -720,8 +998,8 @@ export default function FileViewerModal({ file, onClose }) {
                   aria-label={`Select color ${hex}`}
                   onClick={() => setColor(hex)}
                   style={{
-                    width: 24,
-                    height: 24,
+                    width: 22,
+                    height: 22,
                     flexShrink: 0,
                     borderRadius: "50%",
                     backgroundColor: hex,
@@ -739,8 +1017,8 @@ export default function FileViewerModal({ file, onClose }) {
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
-                fontSize: 12,
+                gap: 5,
+                fontSize: 11,
                 color: "#cbd5e1",
                 flexShrink: 0,
               }}
@@ -752,7 +1030,7 @@ export default function FileViewerModal({ file, onClose }) {
                 max="16"
                 value={strokeWidth}
                 onChange={(e) => setStrokeWidth(Number(e.target.value))}
-                style={{ width: 84, accentColor: "#38bdf8" }}
+                style={{ width: 76, accentColor: "#38bdf8" }}
               />
             </label>
 
@@ -762,14 +1040,14 @@ export default function FileViewerModal({ file, onClose }) {
               onChange={(e) => setTextNote(e.target.value)}
               placeholder="Note text..."
               style={{
-                flex: "1 1 130px",
-                minWidth: 110,
-                padding: "6px 10px",
+                flex: "1 1 110px",
+                minWidth: 96,
+                padding: "5px 8px",
                 borderRadius: 8,
                 border: "1px solid rgba(148, 163, 184, 0.3)",
                 background: "#0f172a",
                 color: "#f8fafc",
-                fontSize: 13,
+                fontSize: 12,
               }}
             />
 
@@ -817,6 +1095,7 @@ export default function FileViewerModal({ file, onClose }) {
           >
             {kind === "image" && sourceInfo.src ? (
               <img
+                ref={imgRef}
                 src={sourceInfo.src}
                 alt={safeName}
                 onLoad={syncCanvasResolution}
@@ -904,7 +1183,7 @@ export default function FileViewerModal({ file, onClose }) {
 
 function pillBtnStyle(active) {
   return {
-    padding: "6px 11px",
+    padding: "5px 9px",
     flexShrink: 0,
     borderRadius: 999,
     border: active
@@ -912,32 +1191,32 @@ function pillBtnStyle(active) {
       : "1px solid rgba(148, 163, 184, 0.28)",
     background: active ? "#0284c7" : "rgba(15, 23, 42, 0.75)",
     color: "#f8fafc",
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 600,
     cursor: "pointer",
   };
 }
 
 const primaryBtnStyle = {
-  padding: "6px 13px",
+  padding: "5px 11px",
   flexShrink: 0,
   borderRadius: 999,
   border: "none",
   background: "#22c55e",
   color: "#052e16",
-  fontSize: 12,
+  fontSize: 11,
   fontWeight: 700,
   cursor: "pointer",
 };
 
 const dangerBtnStyle = {
-  padding: "6px 11px",
+  padding: "5px 9px",
   flexShrink: 0,
   borderRadius: 999,
   border: "1px solid rgba(248, 113, 113, 0.4)",
   background: "rgba(127, 29, 29, 0.45)",
   color: "#fecaca",
-  fontSize: 12,
+  fontSize: 11,
   fontWeight: 600,
   cursor: "pointer",
 };
