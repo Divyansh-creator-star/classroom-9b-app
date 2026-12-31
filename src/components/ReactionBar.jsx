@@ -11,7 +11,16 @@ const SKIN_TONE_MODIFIERS = [
   { id: "dark", label: "Dark", tone: "🏿" },
 ];
 
-const SKIN_TONE_BASE_EMOJIS = new Set(["👍", "🙏", "👏", "👋", "👌", "✌️", "💪", "🙌"]);
+const SKIN_TONE_BASE_EMOJIS = new Set([
+  "👍",
+  "🙏",
+  "👏",
+  "👋",
+  "👌",
+  "✌️",
+  "💪",
+  "🙌",
+]);
 
 const ALL_EMOJI_GROUPS = [
   {
@@ -28,7 +37,7 @@ const ALL_EMOJI_GROUPS = [
     emojis: [
       "👍", "👎", "👏", "🙌", "👐", "🤝", "🙏", "✌️", "🤞", "🤟",
       "🤘", "👌", "🤏", "👈", "👉", "👆", "👇", "☝️", "✋", "👋",
-      "🤙", "💪", "🧠", "👀", "student_cap_placeholder".replace("student_cap_placeholder", "🎓"),
+      "🤙", "💪", "🧠", "👀", "🎓",
     ],
   },
   {
@@ -36,8 +45,7 @@ const ALL_EMOJI_GROUPS = [
     emojis: [
       "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💯",
       "✅", "❌", "⭐", "🌟", "✨", "⚡", "📌", "📎", "📝", "📚",
-      "📖", "✏️", "🖊️", " Highlighter_placeholder".replace(" Highlighter_placeholder", "🖍️"),
-      "🎯", "🏆", "🎉", "💡", "❓", "❗",
+      "📖", "✏️", "🖊️", "🖍️", "🎯", "🏆", "🎉", "💡", "❓", "❗",
     ],
   },
 ];
@@ -128,7 +136,6 @@ export default function ReactionBar({
         marginTop: compact ? 4 : 8,
       }}
     >
-      {/* Existing reaction chips */}
       {activeReactions.length > 0 && (
         <div
           style={{
@@ -172,7 +179,6 @@ export default function ReactionBar({
         </div>
       )}
 
-      {/* Quick reactions + '+' all-emojis button */}
       <div
         style={{
           display: "inline-flex",
@@ -248,7 +254,6 @@ export default function ReactionBar({
         </button>
       </div>
 
-      {/* WhatsApp-style full emoji picker + skin tone selector */}
       {pickerOpen && (
         <div
           role="dialog"
@@ -270,7 +275,6 @@ export default function ReactionBar({
             overflow: "hidden",
           }}
         >
-          {/* Top bar: Skin tone toggle + Search */}
           <div
             style={{
               display: "flex",
@@ -317,7 +321,6 @@ export default function ReactionBar({
             />
           </div>
 
-          {/* Skin tone choices row */}
           {showToneRow && (
             <div
               style={{
@@ -363,7 +366,6 @@ export default function ReactionBar({
             </div>
           )}
 
-          {/* Emoji categories */}
           <div
             style={{
               overflowY: "auto",
