@@ -65,7 +65,7 @@ export function ComposerModal({
 
     const prepared = files.map((file) => ({
       name: file.name,
-      type: file.type,
+      type: file.type || "application/octet-stream",
       size: file.size,
       blob: file,
     }));
@@ -180,22 +180,21 @@ export function ComposerModal({
           ref={inputRef}
           className="hidden-file-input"
           type="file"
-          accept="image/*,video/*"
+          accept="*/*"
           multiple
           onChange={(e) => {
             const selected = [...(e.target.files || [])];
-
+            const oversized = selected.filter(
+              (file) => Number(file.size || 0) > MAX_SINGLE_FILE_BYTES,
+            );
             const valid = selected.filter(
               (file) =>
-                (file.type.startsWith("image/") ||
-                  file.type.startsWith("video/")) &&
+                Number(file.size || 0) > 0 &&
                 Number(file.size || 0) <= MAX_SINGLE_FILE_BYTES,
             );
 
-            if (valid.length !== selected.length) {
-              setError(
-                "Only image and video files up to 10 MB each are supported.",
-              );
+            if (oversized.length > 0) {
+              setError("Each file must be 10 MB or smaller.");
             } else {
               setError("");
             }
@@ -208,7 +207,7 @@ export function ComposerModal({
 
         <div className="attachment-picker">
           <button type="button" onClick={() => inputRef.current?.click()}>
-            <Icon name="image" size={18} /> Add photo or video
+            <Icon name="image" size={18} /> Add any file format
           </button>
 
           <span>Up to 5 files · 10 MB each · 35 MB total</span>
@@ -219,7 +218,7 @@ export function ComposerModal({
             {files.map((file, index) => (
               <span key={`${file.name}-${index}`}>
                 <Icon
-                  name={file.type.startsWith("video/") ? "video" : "image"}
+                  name={file.type?.startsWith("video/") ? "video" : "image"}
                   size={14}
                 />
 
