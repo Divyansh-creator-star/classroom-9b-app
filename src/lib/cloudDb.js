@@ -27,7 +27,7 @@ export function subscribeCollection(collectionName, onData, orderByField = "time
     },
     (err) => {
       console.error(`Firestore subscribe error (${collectionName}):`, err);
-    }
+    },
   );
 }
 
