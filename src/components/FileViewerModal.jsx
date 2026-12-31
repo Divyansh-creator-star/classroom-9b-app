@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { classifyFile, triggerDownload } from "../../lib/fileHelpers";
+import { classifyFile, triggerDownload } from "../lib/fileHelpers";
 
 const COLORS = ["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#111827"];
 
@@ -87,7 +87,8 @@ export default function FileViewerModal({ file, onClose }) {
 
   useEffect(() => {
     function handleFsChange() {
-      const activeEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const activeEl =
+        document.fullscreenElement || document.webkitFullscreenElement;
       setIsFullscreen(Boolean(activeEl));
     }
     document.addEventListener("fullscreenchange", handleFsChange);
@@ -128,7 +129,11 @@ export default function FileViewerModal({ file, onClose }) {
     try {
       if (nextState && el?.requestFullscreen) {
         await el.requestFullscreen();
-      } else if (!nextState && document.fullscreenElement && document.exitFullscreen) {
+      } else if (
+        !nextState &&
+        document.fullscreenElement &&
+        document.exitFullscreen
+      ) {
         await document.exitFullscreen();
       }
     } catch {
@@ -259,7 +264,13 @@ export default function FileViewerModal({ file, onClose }) {
     ctx.restore();
 
     if (canvasRef.current && annotateMode) {
-      ctx.drawImage(canvasRef.current, 0, 0, exportCanvas.width, exportCanvas.height);
+      ctx.drawImage(
+        canvasRef.current,
+        0,
+        0,
+        exportCanvas.width,
+        exportCanvas.height,
+      );
     }
 
     if (textNotes.trim()) {
@@ -283,7 +294,11 @@ export default function FileViewerModal({ file, onClose }) {
     setStatusMsg("");
 
     try {
-      if (kind === "image" && sourceInfo.src && (annotateMode || rotation !== 0)) {
+      if (
+        kind === "image" &&
+        sourceInfo.src &&
+        (annotateMode || rotation !== 0)
+      ) {
         try {
           const mergedBlob = await buildMergedImageBlob();
           if (mergedBlob) {
@@ -295,7 +310,7 @@ export default function FileViewerModal({ file, onClose }) {
             return;
           }
         } catch {
-          // If cross-origin canvas is tainted, fall back to direct blob fetch below
+          // Fall back to direct blob fetch if cross-origin canvas is tainted
         }
       }
 
@@ -384,13 +399,21 @@ export default function FileViewerModal({ file, onClose }) {
             }}
           >
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" className="reply-button" onClick={handleZoomOut}>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={handleZoomOut}
+              >
                 Zoom -
               </button>
               <span style={{ alignSelf: "center", fontSize: 13 }}>
                 {Math.round(zoom * 100)}%
               </span>
-              <button type="button" className="reply-button" onClick={handleZoomIn}>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={handleZoomIn}
+              >
                 Zoom +
               </button>
               <button
@@ -436,10 +459,18 @@ export default function FileViewerModal({ file, onClose }) {
             </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" className="reply-button" onClick={handleZoomOut}>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={handleZoomOut}
+              >
                 Zoom -
               </button>
-              <button type="button" className="reply-button" onClick={handleZoomIn}>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={handleZoomIn}
+              >
                 Zoom +
               </button>
               <button
@@ -503,7 +534,9 @@ export default function FileViewerModal({ file, onClose }) {
             </button>
             <button
               type="button"
-              className={tool === "highlight" ? "primary-button" : "reply-button"}
+              className={
+                tool === "highlight" ? "primary-button" : "reply-button"
+              }
               onClick={() => setTool("highlight")}
             >
               Highlight
@@ -529,7 +562,14 @@ export default function FileViewerModal({ file, onClose }) {
               ))}
             </div>
 
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+              }}
+            >
               Adjust ({strokeWidth}px)
               <input
                 type="range"
