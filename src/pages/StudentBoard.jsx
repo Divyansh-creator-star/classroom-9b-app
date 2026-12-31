@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AttachmentPreview } from "../components/AttachmentPreview";
 import { ComposerModal } from "../components/ComposerModal";
 import FileViewerModal from "../components/FileViewerModal";
+import ReactionBar from "../components/ReactionBar";
+import { toggleEmojiReaction } from "../lib/reactions";
 import { Icon } from "../components/Icon";
 import { ProfileAvatar, ProfileModal } from "../components/ProfileModal";
 import { CONFIG_KEY, getClassConfig, PROFILE_KEY } from "../data/config";
@@ -35,7 +37,15 @@ function relativeTime(timestamp) {
   });
 }
 
-function EntryCard({ entry, profile, onReply, onCopy, onOpenFile, viewerTick }) {
+function EntryCard({
+  entry,
+  profile,
+  onReply,
+  onReact,
+  onCopy,
+  onOpenFile,
+  viewerTick,
+}) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState("");
 
@@ -47,6 +57,8 @@ function EntryCard({ entry, profile, onReply, onCopy, onOpenFile, viewerTick }) 
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  const currentUserId = `roll-${profile?.roll || "anon"}`;
 
   return (
     <article className="entry-card">
@@ -119,7 +131,9 @@ function EntryCard({ entry, profile, onReply, onCopy, onOpenFile, viewerTick }) 
                       title="Open, rotate, edit, annotate locally, or download"
                     >
                       <span>[{kind.toUpperCase()}]</span>
-                      <span>Open &amp; edit {file.name || `file ${index + 1}`}</span>
+                      <span>
+                        Open &amp; edit {file.name || `file ${index + 1}`}
+                      </span>
                       {hasLocalEdit && <span>(Edited locally)</span>}
                     </button>
                   );
@@ -127,6 +141,12 @@ function EntryCard({ entry, profile, onReply, onCopy, onOpenFile, viewerTick }) 
               </div>
             </div>
           )}
+
+          <ReactionBar
+            reactions={entry.reactions}
+            currentUserId={currentUserId}
+            onToggleReaction={(emoji) => onReact?.(emoji)}
+          />
 
           {isDoubt && (
             <div className="reply-area">
@@ -304,10 +324,11 @@ export function StudentBoard({ onOpenTeacherMode }) {
 
   async function addEntry(entry) {
     try {
-      await saveEntry(entry);
+      const withReactions = { ...entry, reactions: entry.reactions || {} };
+      await saveEntry(withReactions);
 
       setEntries((current) =>
-        [entry, ...current].sort((a, b) => b.time - a.time),
+        [withReactions, ...current].sort((a, b) => b.time - a.time),
       );
 
       setShowComposer(false);
@@ -319,6 +340,22 @@ export function StudentBoard({ onOpenTeacherMode }) {
       );
     } catch {
       setToast("Could not save this post. Check available device storage.");
+    }
+  }
+
+  async function handleReactEntry(entry, emoji) {
+    const userId = `roll-${profile?.roll || "anon"}`;
+    const updated = {
+      ...entry,
+      reactions: toggleEmojiReaction(entry.reactions || {}, emoji, userId),
+    };
+    setEntries((items) =>
+      items.map((item) => (item.id === entry.id ? updated : item)),
+    );
+    try {
+      await saveEntry(updated);
+    } catch {
+      setToast("Could not save reaction.");
     }
   }
 
@@ -789,6 +826,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
                         viewerTick={viewerTick}
                         onOpenFile={(file) => setActiveFile(file)}
                         onCopy={() => setToast("Copied post details!")}
+                        onReact={(emoji) => handleReactEntry(entry, emoji)}
                         onReply={async (reply) => {
                           const updated = {
                             ...entry,
