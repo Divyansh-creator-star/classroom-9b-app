@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { classifyFile, triggerDownload } from "../lib/fileHelpers";
 
 const COLORS = ["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#111827"];
@@ -32,12 +32,26 @@ function resolveInitialSource(file) {
   };
 }
 
+function getTouchDistance(t1, t2) {
+  const dx = t1.clientX - t2.clientX;
+  const dy = t1.clientY - t2.clientY;
+  return Math.hypot(dx, dy);
+}
+
+function getTouchCenter(t1, t2) {
+  return {
+    x: (t1.clientX + t2.clientX) / 2,
+    y: (t1.clientY + t2.clientY) / 2,
+  };
+}
+
 export default function FileViewerModal({ file, onClose }) {
   const kind = useMemo(() => classifyFile(file), [file]);
   const safeName = useMemo(() => sanitizeName(file?.name), [file?.name]);
 
   const [sourceInfo, setSourceInfo] = useState(() => resolveInitialSource(file));
-  const [zoom, setZoom] = useState(1);
+  const [scale, setScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotation, setRotation] = useState(0); // 1-direction only: 0, 90, 180, 270
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -46,14 +60,18 @@ export default function FileViewerModal({ file, onClose }) {
   const [tool, setTool] = useState("pen"); // "pen" | "highlight"
   const [color, setColor] = useState(COLORS[0]);
   const [strokeWidth, setStrokeWidth] = useState(4);
-  const [textNotes, setTextNotes] = useState("");
+  const [textNote, setTextNote] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
   const modalBoxRef = useRef(null);
+  const stageRef = useRef(null);
+  const mediaBoxRef = useRef(null);
   const canvasRef = useRef(null);
+
   const drawingRef = useRef(false);
-  const lastPointRef = useRef(null);
+  const lastDrawPtRef = useRef(null);
+  const pinchRef = useRef(null);
 
   useEffect(() => {
     const next = resolveInitialSource(file);
@@ -65,14 +83,17 @@ export default function FileViewerModal({ file, onClose }) {
       }
       return next;
     });
-    setZoom(1);
+    setScale(1);
+    setPan({ x: 0, y: 0 });
     setRotation(0);
     setAnnotateMode(false);
     setTool("pen");
     setColor(COLORS[0]);
     setStrokeWidth(4);
-    setTextNotes("");
+    setTextNote("");
     setStatusMsg("");
+    pinchRef.current = null;
+    drawingRef.current = false;
   }, [file]);
 
   useEffect(() => {
@@ -99,26 +120,54 @@ export default function FileViewerModal({ file, onClose }) {
     };
   }, []);
 
-  useEffect(() => {
+  const syncCanvasResolution = useCallback(() => {
     if (!annotateMode || kind !== "image") return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    if (!canvas.width || !canvas.height) {
-      canvas.width = 900;
-      canvas.height = 600;
+    const box = mediaBoxRef.current;
+    if (!canvas || !box) return;
+
+    const rect = box.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const targetW = Math.max(1, Math.round(rect.width * dpr));
+    const targetH = Math.max(1, Math.round(rect.height * dpr));
+
+    if (canvas.width === targetW && canvas.height === targetH) return;
+
+    // Preserve existing strokes when resizing
+    const snapshot = document.createElement("canvas");
+    snapshot.width = canvas.width || 1;
+    snapshot.height = canvas.height || 1;
+    const snapCtx = snapshot.getContext("2d");
+    if (canvas.width > 0 && canvas.height > 0 && snapCtx) {
+      snapCtx.drawImage(canvas, 0, 0);
     }
-  }, [annotateMode, kind, rotation]);
+
+    canvas.width = targetW;
+    canvas.height = targetH;
+
+    const ctx = canvas.getContext("2d");
+    if (ctx && snapshot.width > 1 && snapshot.height > 1) {
+      ctx.drawImage(snapshot, 0, 0, canvas.width, canvas.height);
+    }
+  }, [annotateMode, kind]);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(syncCanvasResolution);
+    window.addEventListener("resize", syncCanvasResolution);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", syncCanvasResolution);
+    };
+  }, [syncCanvasResolution, rotation, isFullscreen]);
 
   function handleRotateOneWay() {
     setRotation((prev) => (prev + 90) % 360);
+    setPan({ x: 0, y: 0 });
   }
 
-  function handleZoomIn() {
-    setZoom((z) => Math.min(3.5, Number((z + 0.25).toFixed(2))));
-  }
-
-  function handleZoomOut() {
-    setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))));
+  function resetTwoFingerView() {
+    setScale(1);
+    setPan({ x: 0, y: 0 });
   }
 
   async function toggleFullscreen() {
@@ -137,16 +186,31 @@ export default function FileViewerModal({ file, onClose }) {
         await document.exitFullscreen();
       }
     } catch {
-      // Fallback CSS fullscreen state remains active even if native fullscreen is blocked
+      // Keep UI fullscreen mode if native fullscreen is restricted
     }
   }
 
-  function getCanvasCoords(e) {
+  function applyStrokeStyle(ctx) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (tool === "highlight") {
+      ctx.globalCompositeOperation = "multiply";
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.34;
+      ctx.lineWidth = Math.max(14, strokeWidth * 3.4) * dpr;
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = strokeWidth * dpr;
+    }
+  }
+
+  function getCanvasPoint(clientX, clientY) {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    const clientX = e.touches?.[0]?.clientX ?? e.clientX;
-    const clientY = e.touches?.[0]?.clientY ?? e.clientY;
     const scaleX = canvas.width / Math.max(1, rect.width);
     const scaleY = canvas.height / Math.max(1, rect.height);
     return {
@@ -155,31 +219,26 @@ export default function FileViewerModal({ file, onClose }) {
     };
   }
 
-  function startDraw(e) {
+  function handleCanvasPointerDown(e) {
     if (!annotateMode || kind !== "image") return;
-    e.stopPropagation();
+    if (e.pointerType === "touch" && !e.isPrimary) return;
+    syncCanvasResolution();
+
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
 
-    const pt = getCanvasCoords(e);
+    e.stopPropagation();
+    try {
+      canvas.setPointerCapture?.(e.pointerId);
+    } catch {}
+
+    const pt = getCanvasPoint(e.clientX, e.clientY);
     drawingRef.current = true;
-    lastPointRef.current = pt;
+    lastDrawPtRef.current = pt;
 
     ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (tool === "highlight") {
-      ctx.globalCompositeOperation = "multiply";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = Math.max(12, strokeWidth * 3);
-    } else {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = strokeWidth;
-    }
+    applyStrokeStyle(ctx);
     ctx.beginPath();
     ctx.moveTo(pt.x, pt.y);
     ctx.lineTo(pt.x + 0.01, pt.y + 0.01);
@@ -187,41 +246,83 @@ export default function FileViewerModal({ file, onClose }) {
     ctx.restore();
   }
 
-  function moveDraw(e) {
+  function handleCanvasPointerMove(e) {
     if (!drawingRef.current || !annotateMode || kind !== "image") return;
-    e.preventDefault();
-    e.stopPropagation();
+    if (e.pointerType === "touch" && !e.isPrimary) return;
+
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!ctx || !lastPointRef.current) return;
+    if (!ctx || !lastDrawPtRef.current) return;
 
-    const pt = getCanvasCoords(e);
+    e.preventDefault();
+    e.stopPropagation();
+
+    const pt = getCanvasPoint(e.clientX, e.clientY);
     ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (tool === "highlight") {
-      ctx.globalCompositeOperation = "multiply";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = Math.max(12, strokeWidth * 3);
-    } else {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = strokeWidth;
-    }
+    applyStrokeStyle(ctx);
     ctx.beginPath();
-    ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y);
+    ctx.moveTo(lastDrawPtRef.current.x, lastDrawPtRef.current.y);
     ctx.lineTo(pt.x, pt.y);
     ctx.stroke();
     ctx.restore();
 
-    lastPointRef.current = pt;
+    lastDrawPtRef.current = pt;
   }
 
-  function endDraw() {
+  function handleCanvasPointerUp(e) {
+    if (!drawingRef.current) return;
     drawingRef.current = false;
-    lastPointRef.current = null;
+    lastDrawPtRef.current = null;
+    try {
+      canvasRef.current?.releasePointerCapture?.(e.pointerId);
+    } catch {}
+  }
+
+  function handleStageTouchStart(e) {
+    if (e.touches.length === 2) {
+      drawingRef.current = false;
+      lastDrawPtRef.current = null;
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      const center = getTouchCenter(e.touches[0], e.touches[1]);
+      pinchRef.current = {
+        startDist: Math.max(1, dist),
+        startScale: scale,
+        startCenter: center,
+        startPan: { ...pan },
+      };
+    }
+  }
+
+  function handleStageTouchMove(e) {
+    if (e.touches.length === 2 && pinchRef.current) {
+      e.preventDefault();
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      const center = getTouchCenter(e.touches[0], e.touches[1]);
+      const ratio = dist / pinchRef.current.startDist;
+      const nextScale = Math.min(
+        4,
+        Math.max(1, Number((pinchRef.current.startScale * ratio).toFixed(2))),
+      );
+
+      const dx = center.x - pinchRef.current.startCenter.x;
+      const dy = center.y - pinchRef.current.startCenter.y;
+
+      setScale(nextScale);
+      setPan(
+        nextScale <= 1
+          ? { x: 0, y: 0 }
+          : {
+              x: Math.round(pinchRef.current.startPan.x + dx),
+              y: Math.round(pinchRef.current.startPan.y + dy),
+            },
+      );
+    }
+  }
+
+  function handleStageTouchEnd(e) {
+    if (e.touches.length < 2) {
+      pinchRef.current = null;
+    }
   }
 
   function clearAnnotations() {
@@ -230,8 +331,8 @@ export default function FileViewerModal({ file, onClose }) {
     if (canvas && ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
-    setTextNotes("");
-    setStatusMsg("Cleared annotations.");
+    setTextNote("");
+    setStatusMsg("Annotations cleared.");
   }
 
   async function buildMergedImageBlob() {
@@ -273,13 +374,21 @@ export default function FileViewerModal({ file, onClose }) {
       );
     }
 
-    if (textNotes.trim()) {
+    if (textNote.trim()) {
+      const fontSize = Math.max(18, Math.round(exportCanvas.width * 0.022));
+      const pad = Math.round(fontSize * 0.9);
+      const boxH = fontSize + pad * 1.6;
       ctx.save();
-      ctx.fillStyle = "rgba(17, 24, 39, 0.85)";
-      ctx.fillRect(16, exportCanvas.height - 76, exportCanvas.width - 32, 60);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "16px sans-serif";
-      ctx.fillText(textNotes.trim().slice(0, 140), 28, exportCanvas.height - 40);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+      ctx.fillRect(pad, exportCanvas.height - boxH - pad, exportCanvas.width - pad * 2, boxH);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        textNote.trim().slice(0, 140),
+        pad * 1.8,
+        exportCanvas.height - boxH / 2 - pad,
+      );
       ctx.restore();
     }
 
@@ -288,7 +397,39 @@ export default function FileViewerModal({ file, onClose }) {
     });
   }
 
-  async function handleDirectDownload() {
+  async function saveBlobWithPickerOrFallback(blob, filename) {
+    if (typeof window.showSaveFilePicker === "function") {
+      try {
+        const ext = filename.includes(".")
+          ? filename.slice(filename.lastIndexOf(".")).toLowerCase()
+          : "";
+        const handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: ext
+            ? [
+                {
+                  description: "File",
+                  accept: { "application/octet-stream": [ext] },
+                },
+              ]
+            : undefined,
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return "Saved to chosen location.";
+      } catch (err) {
+        if (err?.name === "AbortError") {
+          return "Download cancelled.";
+        }
+      }
+    }
+
+    triggerDownload(blob, filename);
+    return "Downloaded to device.";
+  }
+
+  async function handleDownload() {
     if (downloading) return;
     setDownloading(true);
     setStatusMsg("");
@@ -297,26 +438,29 @@ export default function FileViewerModal({ file, onClose }) {
       if (
         kind === "image" &&
         sourceInfo.src &&
-        (annotateMode || rotation !== 0)
+        (annotateMode || rotation !== 0 || textNote.trim())
       ) {
         try {
           const mergedBlob = await buildMergedImageBlob();
           if (mergedBlob) {
-            const downloadName = safeName.endsWith(".png")
+            const outName = safeName.endsWith(".png")
               ? safeName
               : `${safeName.replace(/\.[^.]+$/, "") || "image"}-annotated.png`;
-            triggerDownload(mergedBlob, downloadName);
-            setStatusMsg("Downloaded file.");
+            const msg = await saveBlobWithPickerOrFallback(mergedBlob, outName);
+            setStatusMsg(msg);
             return;
           }
         } catch {
-          // Fall back to direct blob fetch if cross-origin canvas is tainted
+          // Fall back to original blob/file if cross-origin canvas is tainted
         }
       }
 
       if (sourceInfo.blob instanceof Blob) {
-        triggerDownload(sourceInfo.blob, safeName);
-        setStatusMsg("Downloaded file.");
+        const msg = await saveBlobWithPickerOrFallback(
+          sourceInfo.blob,
+          safeName,
+        );
+        setStatusMsg(msg);
         return;
       }
 
@@ -324,19 +468,19 @@ export default function FileViewerModal({ file, onClose }) {
         const res = await fetch(sourceInfo.src, { mode: "cors" });
         if (res.ok) {
           const blob = await res.blob();
-          triggerDownload(blob, safeName);
-          setStatusMsg("Downloaded file.");
+          const msg = await saveBlobWithPickerOrFallback(blob, safeName);
+          setStatusMsg(msg);
           return;
         }
       }
 
       triggerDownload(sourceInfo.src, safeName);
-      setStatusMsg("Started download.");
+      setStatusMsg("Download started.");
     } catch {
       if (sourceInfo.src) {
         triggerDownload(sourceInfo.src, safeName);
       }
-      setStatusMsg("Attempted direct download.");
+      setStatusMsg("Download started.");
     } finally {
       setDownloading(false);
     }
@@ -346,12 +490,12 @@ export default function FileViewerModal({ file, onClose }) {
 
   return (
     <div
-      className="modal-backdrop"
       style={{
         position: "fixed",
         inset: 0,
         zIndex: 9999,
-        background: "rgba(0, 0, 0, 0.82)",
+        background: "rgba(2, 6, 23, 0.86)",
+        backdropFilter: "blur(6px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -363,30 +507,20 @@ export default function FileViewerModal({ file, onClose }) {
     >
       <div
         ref={modalBoxRef}
-        className="profile-modal"
         role="dialog"
         aria-modal="true"
-        style={
-          isFullscreen
-            ? {
-                width: "100vw",
-                height: "100vh",
-                maxWidth: "100vw",
-                maxHeight: "100vh",
-                borderRadius: 0,
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-              }
-            : {
-                width: "min(920px, 96vw)",
-                maxHeight: "92vh",
-                overflowY: "auto",
-                display: "flex",
-                flexDirection: "column",
-                gap: 12,
-              }
-        }
+        style={{
+          background: "#0f172a",
+          color: "#f8fafc",
+          border: isFullscreen ? "none" : "1px solid rgba(148, 163, 184, 0.22)",
+          borderRadius: isFullscreen ? 0 : 16,
+          width: isFullscreen ? "100vw" : "min(960px, 96vw)",
+          height: isFullscreen ? "100vh" : "min(90vh, 820px)",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
+        }}
       >
         {isFullscreen ? (
           <div
@@ -396,46 +530,41 @@ export default function FileViewerModal({ file, onClose }) {
               alignItems: "center",
               justifyContent: "space-between",
               gap: 8,
+              padding: "10px 14px",
+              background: "#1e293b",
+              borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
           >
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
               <button
                 type="button"
-                className="reply-button"
-                onClick={handleZoomOut}
-              >
-                Zoom -
-              </button>
-              <span style={{ alignSelf: "center", fontSize: 13 }}>
-                {Math.round(zoom * 100)}%
-              </span>
-              <button
-                type="button"
-                className="reply-button"
-                onClick={handleZoomIn}
-              >
-                Zoom +
-              </button>
-              <button
-                type="button"
-                className="reply-button"
                 onClick={handleRotateOneWay}
+                style={pillBtnStyle(false)}
               >
                 Rotate ({rotation}°)
               </button>
               <button
                 type="button"
-                className="primary-button"
                 onClick={() => setAnnotateMode((v) => !v)}
+                style={pillBtnStyle(annotateMode)}
               >
-                {annotateMode ? "Exit Annotate" : "Annotate"}
+                {annotateMode ? "Annotate: On" : "Annotate"}
               </button>
+              {scale > 1 && (
+                <button
+                  type="button"
+                  onClick={resetTwoFingerView}
+                  style={pillBtnStyle(false)}
+                >
+                  Reset {Math.round(scale * 100)}%
+                </button>
+              )}
             </div>
 
             <button
               type="button"
-              className="teacher-secondary-btn"
               onClick={toggleFullscreen}
+              style={dangerBtnStyle}
             >
               Exit Full Screen
             </button>
@@ -447,65 +576,64 @@ export default function FileViewerModal({ file, onClose }) {
               flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
+              gap: 10,
+              padding: "12px 16px",
+              background: "#1e293b",
+              borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
           >
-            <div>
-              <strong>{safeName}</strong>
-              <div style={{ fontSize: 12, opacity: 0.75 }}>
-                Type: {kind.toUpperCase()} · Rotation: {rotation}° · Zoom:{" "}
-                {Math.round(zoom * 100)}%
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontWeight: 600,
+                  fontSize: 15,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  maxWidth: 320,
+                }}
+              >
+                {safeName}
+              </div>
+              <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                {kind.toUpperCase()} · {rotation}° · 2-finger pinch ({Math.round(scale * 100)}%)
               </div>
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
               <button
                 type="button"
-                className="reply-button"
-                onClick={handleZoomOut}
-              >
-                Zoom -
-              </button>
-              <button
-                type="button"
-                className="reply-button"
-                onClick={handleZoomIn}
-              >
-                Zoom +
-              </button>
-              <button
-                type="button"
-                className="reply-button"
                 onClick={handleRotateOneWay}
+                style={pillBtnStyle(false)}
               >
                 Rotate ({rotation}°)
               </button>
               <button
                 type="button"
-                className="reply-button"
                 onClick={() => setAnnotateMode((v) => !v)}
+                style={pillBtnStyle(annotateMode)}
               >
-                {annotateMode ? "Done Annotating" : "Annotate"}
+                {annotateMode ? "Annotate: On" : "Annotate"}
               </button>
               <button
                 type="button"
-                className="reply-button"
                 onClick={toggleFullscreen}
+                style={pillBtnStyle(false)}
               >
                 Full Screen
               </button>
               <button
                 type="button"
-                className="primary-button"
                 disabled={downloading}
-                onClick={handleDirectDownload}
+                onClick={handleDownload}
+                style={primaryBtnStyle}
               >
-                {downloading ? "Downloading..." : "Download"}
+                {downloading ? "Saving..." : "Download"}
               </button>
               <button
                 type="button"
-                className="teacher-danger-btn"
                 onClick={() => onClose?.()}
+                style={dangerBtnStyle}
               >
                 Close
               </button>
@@ -520,24 +648,22 @@ export default function FileViewerModal({ file, onClose }) {
               flexWrap: "wrap",
               alignItems: "center",
               gap: 10,
-              padding: 10,
-              borderRadius: 10,
-              border: "1px solid rgba(128,128,128,0.35)",
+              padding: "10px 16px",
+              background: "#172033",
+              borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
             }}
           >
             <button
               type="button"
-              className={tool === "pen" ? "primary-button" : "reply-button"}
               onClick={() => setTool("pen")}
+              style={pillBtnStyle(tool === "pen")}
             >
               Pen
             </button>
             <button
               type="button"
-              className={
-                tool === "highlight" ? "primary-button" : "reply-button"
-              }
               onClick={() => setTool("highlight")}
+              style={pillBtnStyle(tool === "highlight")}
             >
               Highlight
             </button>
@@ -547,7 +673,7 @@ export default function FileViewerModal({ file, onClose }) {
                 <button
                   key={hex}
                   type="button"
-                  aria-label={`Color ${hex}`}
+                  aria-label={`Select color ${hex}`}
                   onClick={() => setColor(hex)}
                   style={{
                     width: 24,
@@ -555,7 +681,9 @@ export default function FileViewerModal({ file, onClose }) {
                     borderRadius: "50%",
                     backgroundColor: hex,
                     border:
-                      color === hex ? "3px solid #ffffff" : "1px solid #000000",
+                      color === hex
+                        ? "3px solid #ffffff"
+                        : "2px solid rgba(255,255,255,0.25)",
                     cursor: "pointer",
                   }}
                 />
@@ -567,7 +695,8 @@ export default function FileViewerModal({ file, onClose }) {
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
-                fontSize: 13,
+                fontSize: 12,
+                color: "#cbd5e1",
               }}
             >
               Adjust ({strokeWidth}px)
@@ -577,21 +706,31 @@ export default function FileViewerModal({ file, onClose }) {
                 max="16"
                 value={strokeWidth}
                 onChange={(e) => setStrokeWidth(Number(e.target.value))}
+                style={{ width: 88, accentColor: "#38bdf8" }}
               />
             </label>
 
             <input
               type="text"
-              value={textNotes}
-              onChange={(e) => setTextNotes(e.target.value)}
-              placeholder="Add note label..."
-              style={{ flex: "1 1 160px", minWidth: 140 }}
+              value={textNote}
+              onChange={(e) => setTextNote(e.target.value)}
+              placeholder="Note text..."
+              style={{
+                flex: "1 1 140px",
+                minWidth: 120,
+                padding: "6px 10px",
+                borderRadius: 8,
+                border: "1px solid rgba(148, 163, 184, 0.3)",
+                background: "#0f172a",
+                color: "#f8fafc",
+                fontSize: 13,
+              }}
             />
 
             <button
               type="button"
-              className="teacher-secondary-btn"
               onClick={clearAnnotations}
+              style={pillBtnStyle(false)}
             >
               Clear
             </button>
@@ -599,43 +738,60 @@ export default function FileViewerModal({ file, onClose }) {
         )}
 
         <div
+          ref={stageRef}
+          onTouchStart={handleStageTouchStart}
+          onTouchMove={handleStageTouchMove}
+          onTouchEnd={handleStageTouchEnd}
           style={{
             position: "relative",
             flex: 1,
-            minHeight: isFullscreen ? "75vh" : 280,
-            overflow: "auto",
+            overflow: "hidden",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "rgba(15, 23, 42, 0.45)",
-            borderRadius: 10,
-            padding: 12,
+            background: "#020617",
+            padding: 16,
+            touchAction: annotateMode && kind === "image" ? "none" : "pan-y",
           }}
         >
           <div
+            ref={mediaBoxRef}
             style={{
               position: "relative",
-              transform: `scale(${zoom}) rotate(${rotation}deg)`,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale}) rotate(${rotation}deg)`,
               transformOrigin: "center center",
-              transition: drawingRef.current ? "none" : "transform 0.15s ease",
+              transition: pinchRef.current || drawingRef.current ? "none" : "transform 0.16s ease",
             }}
           >
             {kind === "image" && sourceInfo.src ? (
               <img
                 src={sourceInfo.src}
                 alt={safeName}
+                onLoad={syncCanvasResolution}
+                draggable={false}
                 style={{
-                  maxWidth: "80vw",
-                  maxHeight: "65vh",
+                  maxWidth: "82vw",
+                  maxHeight: isFullscreen ? "78vh" : "62vh",
+                  width: "auto",
+                  height: "auto",
                   display: "block",
+                  borderRadius: 8,
                   userSelect: "none",
+                  pointerEvents: "none",
                 }}
               />
             ) : kind === "video" && sourceInfo.src ? (
               <video
                 src={sourceInfo.src}
                 controls
-                style={{ maxWidth: "80vw", maxHeight: "65vh" }}
+                style={{
+                  maxWidth: "82vw",
+                  maxHeight: isFullscreen ? "78vh" : "62vh",
+                  borderRadius: 8,
+                }}
               />
             ) : kind === "audio" && sourceInfo.src ? (
               <audio src={sourceInfo.src} controls />
@@ -644,31 +800,32 @@ export default function FileViewerModal({ file, onClose }) {
                 src={sourceInfo.src}
                 title={safeName}
                 style={{
-                  width: "75vw",
-                  height: "60vh",
+                  width: "76vw",
+                  height: isFullscreen ? "76vh" : "58vh",
                   border: "none",
+                  borderRadius: 8,
                   background: "#ffffff",
                 }}
               />
             ) : (
-              <div>Preview unavailable. Use Download to save this file.</div>
+              <div style={{ color: "#94a3b8", fontSize: 14 }}>
+                Preview unavailable. Use Download to save this file.
+              </div>
             )}
 
             {annotateMode && kind === "image" && (
               <canvas
                 ref={canvasRef}
-                onMouseDown={startDraw}
-                onMouseMove={moveDraw}
-                onMouseUp={endDraw}
-                onMouseLeave={endDraw}
-                onTouchStart={startDraw}
-                onTouchMove={moveDraw}
-                onTouchEnd={endDraw}
+                onPointerDown={handleCanvasPointerDown}
+                onPointerMove={handleCanvasPointerMove}
+                onPointerUp={handleCanvasPointerUp}
+                onPointerCancel={handleCanvasPointerUp}
                 style={{
                   position: "absolute",
                   inset: 0,
                   width: "100%",
                   height: "100%",
+                  borderRadius: 8,
                   touchAction: "none",
                   cursor: "crosshair",
                 }}
@@ -678,7 +835,16 @@ export default function FileViewerModal({ file, onClose }) {
         </div>
 
         {statusMsg && (
-          <div style={{ fontSize: 13, opacity: 0.9 }} role="status">
+          <div
+            role="status"
+            style={{
+              padding: "8px 16px",
+              fontSize: 12,
+              color: "#bae6fd",
+              background: "#0b1324",
+              borderTop: "1px solid rgba(148, 163, 184, 0.15)",
+            }}
+          >
             {statusMsg}
           </div>
         )}
@@ -686,3 +852,44 @@ export default function FileViewerModal({ file, onClose }) {
     </div>
   );
 }
+
+function pillBtnStyle(active) {
+  return {
+    padding: "7px 12px",
+    borderRadius: 999,
+    border: active
+      ? "1px solid #38bdf8"
+      : "1px solid rgba(148, 163, 184, 0.28)",
+    background: active ? "#0284c7" : "rgba(15, 23, 42, 0.75)",
+    color: "#f8fafc",
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: "pointer",
+  };
+}
+
+function primaryBtnStyle() {
+  return {};
+}
+
+const primaryBtnStyle = {
+  padding: "7px 14px",
+  borderRadius: 999,
+  border: "none",
+  background: "#22c55e",
+  color: "#052e16",
+  fontSize: 12,
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
+const dangerBtnStyle = {
+  padding: "7px 12px",
+  borderRadius: 999,
+  border: "1px solid rgba(248, 113, 113, 0.4)",
+  background: "rgba(127, 29, 29, 0.45)",
+  color: "#fecaca",
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: "pointer",
+};
