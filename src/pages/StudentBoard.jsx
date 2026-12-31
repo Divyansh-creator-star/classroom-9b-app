@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AttachmentPreview } from "../components/AttachmentPreview";
 import { ComposerModal } from "../components/ComposerModal";
+import FileViewerModal from "../components/FileViewerModal";
 import { Icon } from "../components/Icon";
 import { ProfileAvatar, ProfileModal } from "../components/ProfileModal";
 import { CONFIG_KEY, getClassConfig, PROFILE_KEY } from "../data/config";
 import { saveEntry, seedIfEmpty } from "../data/db";
 import { SUBJECTS } from "../data/seed";
+import { classifyFile, loadLocalFileState } from "../lib/fileHelpers";
 import { DatesPage } from "./DatesPage";
 
 const TODAY = new Date();
@@ -33,7 +35,7 @@ function relativeTime(timestamp) {
   });
 }
 
-function EntryCard({ entry, profile, onReply, onCopy }) {
+function EntryCard({ entry, profile, onReply, onCopy, onOpenFile, viewerTick }) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState("");
 
@@ -83,10 +85,46 @@ function EntryCard({ entry, profile, onReply, onCopy }) {
           <p>{entry.body}</p>
 
           {entry.files?.length > 0 && (
-            <div className="attachment-grid">
-              {entry.files.map((file, index) => (
-                <AttachmentPreview file={file} key={`${file.name}-${index}`} />
-              ))}
+            <div className="attachment-block" data-viewer-sync={viewerTick}>
+              <div className="attachment-grid">
+                {entry.files.map((file, index) => (
+                  <AttachmentPreview file={file} key={`${file.name}-${index}`} />
+                ))}
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  marginTop: 8,
+                }}
+              >
+                {entry.files.map((file, index) => {
+                  const kind = classifyFile(file);
+                  const localState = loadLocalFileState(file);
+                  const hasLocalEdit = Boolean(
+                    localState?.editedImageDataUrl ||
+                      localState?.personalNotes ||
+                      localState?.textContent ||
+                      localState?.rotation,
+                  );
+
+                  return (
+                    <button
+                      key={`open-${file.publicId || file.url || file.name || index}`}
+                      type="button"
+                      className="reply-button"
+                      onClick={() => onOpenFile?.(file)}
+                      title="Open, rotate, edit, annotate locally, or download"
+                    >
+                      <span>[{kind.toUpperCase()}]</span>
+                      <span>Open &amp; edit {file.name || `file ${index + 1}`}</span>
+                      {hasLocalEdit && <span>(Edited locally)</span>}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -195,6 +233,8 @@ export function StudentBoard({ onOpenTeacherMode }) {
   const [query, setQuery] = useState("");
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
+  const [activeFile, setActiveFile] = useState(null);
+  const [viewerTick, setViewerTick] = useState(0);
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -746,6 +786,8 @@ export function StudentBoard({ onOpenTeacherMode }) {
                         key={entry.id}
                         entry={entry}
                         profile={profile}
+                        viewerTick={viewerTick}
+                        onOpenFile={(file) => setActiveFile(file)}
                         onCopy={() => setToast("Copied post details!")}
                         onReply={async (reply) => {
                           const updated = {
@@ -942,6 +984,16 @@ export function StudentBoard({ onOpenTeacherMode }) {
           onNeedProfile={() => {
             setShowComposer(false);
             setShowProfile(true);
+          }}
+        />
+      )}
+
+      {activeFile && (
+        <FileViewerModal
+          file={activeFile}
+          onClose={() => {
+            setActiveFile(null);
+            setViewerTick((t) => t + 1);
           }}
         />
       )}
