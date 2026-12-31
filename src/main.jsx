@@ -11,7 +11,6 @@ import TeacherDashboard, {
 } from "./pages/TeacherDashboard";
 import {
   subscribeCollection,
-  getSettingsDoc,
   saveSettingsDoc,
   createItem,
   updateItem,
@@ -288,33 +287,33 @@ function resolveResourceType(file) {
 }
 
 async function prepareFilesForCloud(rawFiles = []) {
-  const uploaded = [];
-  for (const f of rawFiles) {
-    if (f?.url && typeof f.url === "string" && f.url.startsWith("https://")) {
-      uploaded.push({
-        name: sanitizeText(f.name, 120),
-        type: sanitizeText(f.type, 80) || "application/octet-stream",
-        url: f.url,
-        publicId: sanitizeText(f.publicId, 160),
-        resourceType: resolveResourceType(f),
-      });
-      continue;
-    }
-    const blobOrFile = f?.blob || f;
-    if (!blobOrFile) continue;
-    const res = await uploadToCloudinary(blobOrFile);
-    uploaded.push({
-      name: sanitizeText(f.name || blobOrFile.name || "attachment", 120),
-      type: sanitizeText(
-        f.type || blobOrFile.type || "application/octet-stream",
-        80,
-      ),
-      url: res.url,
-      publicId: sanitizeText(res.publicId, 160),
-      resourceType: res.resourceType || resolveResourceType(blobOrFile),
-    });
-  }
-  return uploaded;
+  const results = await Promise.all(
+    (rawFiles || []).map(async (f) => {
+      if (f?.url && typeof f.url === "string" && f.url.startsWith("https://")) {
+        return {
+          name: sanitizeText(f.name, 120),
+          type: sanitizeText(f.type, 80) || "application/octet-stream",
+          url: f.url,
+          publicId: sanitizeText(f.publicId, 160),
+          resourceType: resolveResourceType(f),
+        };
+      }
+      const blobOrFile = f?.blob || f;
+      if (!blobOrFile) return null;
+      const res = await uploadToCloudinary(blobOrFile);
+      return {
+        name: sanitizeText(f.name || blobOrFile.name || "attachment", 120),
+        type: sanitizeText(
+          f.type || blobOrFile.type || "application/octet-stream",
+          80,
+        ),
+        url: res.url,
+        publicId: sanitizeText(res.publicId, 160),
+        resourceType: res.resourceType || resolveResourceType(blobOrFile),
+      };
+    }),
+  );
+  return results.filter(Boolean);
 }
 
 function relativeTime(timestamp) {
@@ -841,9 +840,6 @@ function EntryCard({
                       name: sanitizeText(profile?.name, 60) || "Classmate",
                       roll: profile?.roll || "—",
                       class: classLabel,
-                      photo: isValidPhotoUrl(profile?.photo)
-                        ? profile.photo
-                        : "",
                       text: cleanReply,
                     });
                     setReplyText("");
@@ -1553,7 +1549,6 @@ function GroupChatPanel({
         authorName: sanitizeText(profile.name, 60),
         authorRoll: profile.roll,
         authorClass: classLabel,
-        authorPhoto: isValidPhotoUrl(profile.photo) ? profile.photo : "",
         isTeacher: false,
         text: cleanText,
         files: files.map((f) => ({
@@ -1771,7 +1766,6 @@ function Composer({
         name: sanitizeText(profile.name, 60),
         roll: profile.roll,
         class: classLabel,
-        authorPhoto: isValidPhotoUrl(profile.photo) ? profile.photo : "",
         time: Date.now(),
         files: files.map((file) => ({
           name: sanitizeText(file.name, 120),
@@ -2061,10 +2055,6 @@ function App({ onOpenTeacherMode }) {
       });
     }
 
-    getSettingsDoc("class9b")
-      .then(applyCloudSettings)
-      .catch(() => {});
-
     const unsubSettings = onSnapshot(
       doc(db, "settings", "class9b"),
       (snap) => {
@@ -2238,8 +2228,14 @@ function App({ onOpenTeacherMode }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const workEntries = entries.filter((entry) => entry.type === "work");
-  const doubtEntries = entries.filter((entry) => entry.type === "doubt");
+  const workEntries = useMemo(
+    () => entries.filter((entry) => entry.type === "work"),
+    [entries],
+  );
+  const doubtEntries = useMemo(
+    () => entries.filter((entry) => entry.type === "doubt"),
+    [entries],
+  );
 
   const visibleEntries = useMemo(() => {
     const cleanQuery = sanitizeText(query, 80).toLowerCase();
@@ -2263,18 +2259,13 @@ function App({ onOpenTeacherMode }) {
     }
     try {
       const cloudFiles = await prepareFilesForCloud(entry.files);
-      const docData = {
-        ...entry,
-        authorPhoto: isValidPhotoUrl(entry.authorPhoto)
-          ? entry.authorPhoto
-          : isValidPhotoUrl(profile?.photo)
-            ? profile.photo
-            : "",
+      const { authorPhoto, ...restEntry } = entry;
+      await createItem("entries", {
+        ...restEntry,
         files: cloudFiles,
         reactions: entry.reactions || {},
         time: entry.time || Date.now(),
-      };
-      await createItem("entries", docData);
+      });
       setShowComposer(false);
       setToast(
         entry.type === "doubt"
@@ -2317,13 +2308,9 @@ function App({ onOpenTeacherMode }) {
     }
     try {
       const cloudFiles = await prepareFilesForCloud(msg.files);
+      const { authorPhoto, ...restMsg } = msg;
       await createItem("chat", {
-        ...msg,
-        authorPhoto: isValidPhotoUrl(msg.authorPhoto)
-          ? msg.authorPhoto
-          : isValidPhotoUrl(profile?.photo)
-            ? profile.photo
-            : "",
+        ...restMsg,
         files: cloudFiles,
         reactions: msg.reactions || {},
         time: msg.time || Date.now(),
