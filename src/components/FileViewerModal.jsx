@@ -58,9 +58,6 @@ export default function FileViewerModal({ file, onClose }) {
   // Annotation state
   const [annotateMode, setAnnotateMode] = useState(false);
   const [tool, setTool] = useState("pen"); // "pen" | "highlight"
-  const [smartTextHighlight, setSmartTextHighlight] = useState(true);
-  const [detectingText, setDetectingText] = useState(false);
-  const [textBoxes, setTextBoxes] = useState([]); // normalized [0..1] { x0, y0, x1, y1, text }
   const [color, setColor] = useState(COLORS[0]);
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [textNote, setTextNote] = useState("");
@@ -76,7 +73,6 @@ export default function FileViewerModal({ file, onClose }) {
   // Scratch canvas prevents overlapping semi-transparent circles during a single stroke
   const scratchCanvasRef = useRef(null);
   const baseBeforeStrokeRef = useRef(null);
-  const strokePointsRef = useRef([]);
 
   const drawingRef = useRef(false);
   const prevPtRef = useRef(null);
@@ -98,7 +94,6 @@ export default function FileViewerModal({ file, onClose }) {
     setRotation(0);
     setAnnotateMode(false);
     setTool("pen");
-    setTextBoxes([]);
     setColor(COLORS[0]);
     setStrokeWidth(4);
     setTextNote("");
@@ -107,7 +102,6 @@ export default function FileViewerModal({ file, onClose }) {
     drawingRef.current = false;
     prevPtRef.current = null;
     midPtRef.current = null;
-    strokePointsRef.current = [];
   }, [file]);
 
   useEffect(() => {
@@ -172,80 +166,6 @@ export default function FileViewerModal({ file, onClose }) {
       window.removeEventListener("resize", syncCanvasResolution);
     };
   }, [syncCanvasResolution, rotation, isFullscreen, annotateMode]);
-
-  const runTextDetection = useCallback(async () => {
-    if (kind !== "image" || !imgRef.current || !sourceInfo.src) return;
-    setDetectingText(true);
-    try {
-      const tesseractMod = await import("tesseract.js");
-      const recognize =
-        tesseractMod.recognize || tesseractMod.default?.recognize;
-      if (!recognize) {
-        setStatusMsg("Install tesseract.js for automatic text detection.");
-        return;
-      }
-
-      const imgEl = imgRef.current;
-      const w = imgEl.naturalWidth || imgEl.width;
-      const h = imgEl.naturalHeight || imgEl.height;
-      if (!w || !h) return;
-
-      const result = await recognize(sourceInfo.src, "eng");
-      const words = result?.data?.words || [];
-
-      // Keep clean printed-like words with decent confidence & consistent box height
-      const boxes = words
-        .filter((item) => {
-          const text = String(item?.text || "").trim();
-          const conf = Number(item?.confidence ?? 0);
-          const b = item?.bbox;
-          if (!text || !b || conf < 55) return false;
-          const bw = b.x1 - b.x0;
-          const bh = b.y1 - b.y0;
-          // Filter out tall/slanted handwriting blobs
-          return bw > 4 && bh > 6 && bh < h * 0.08 && bw / Math.max(1, bh) > 0.35;
-        })
-        .map((item) => ({
-          text: String(item.text || "").trim(),
-          x0: item.bbox.x0 / w,
-          y0: item.bbox.y0 / h,
-          x1: item.bbox.x1 / w,
-          y1: item.bbox.y1 / h,
-        }));
-
-      setTextBoxes(boxes);
-      setStatusMsg(
-        boxes.length > 0
-          ? `Detected ${boxes.length} text blocks for smart highlighting.`
-          : "No printed text blocks detected.",
-      );
-    } catch {
-      setStatusMsg("Text detection unavailable; freehand highlight active.");
-    } finally {
-      setDetectingText(false);
-    }
-  }, [kind, sourceInfo.src]);
-
-  useEffect(() => {
-    if (
-      annotateMode &&
-      tool === "highlight" &&
-      smartTextHighlight &&
-      kind === "image" &&
-      textBoxes.length === 0 &&
-      !detectingText
-    ) {
-      runTextDetection();
-    }
-  }, [
-    annotateMode,
-    tool,
-    smartTextHighlight,
-    kind,
-    textBoxes.length,
-    detectingText,
-    runTextDetection,
-  ]);
 
   function handleRotateOneWay() {
     setRotation((prev) => (prev + 90) % 360);
@@ -318,124 +238,9 @@ export default function FileViewerModal({ file, onClose }) {
 
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = isHighlight ? 0.26 : 0.96;
+    ctx.globalAlpha = isHighlight ? 0.25 : 0.96;
     ctx.drawImage(scratch, 0, 0);
     ctx.restore();
-  }
-
-  function isHandwritingStroke(pts, canvas) {
-    if (pts.length < 6) return false;
-    let pathLen = 0;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-
-    for (let i = 0; i < pts.length; i += 1) {
-      const p = pts[i];
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-      if (i > 0) {
-        pathLen += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
-      }
-    }
-
-    const spanW = Math.max(1, maxX - minX);
-    const spanH = Math.max(1, maxY - minY);
-    const straightDist = Math.max(
-      1,
-      Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y),
-    );
-
-    // Loopy/scribbly motion has high winding/path ratio compared to a horizontal highlight line
-    const tortuosity = pathLen / straightDist;
-    const verticalRatio = spanH / Math.max(spanW, canvas.height * 0.04);
-    return tortuosity > 2.35 || verticalRatio > 0.75;
-  }
-
-  function applyDetectedTextHighlight(canvas, scratch, pts) {
-    if (!smartTextHighlight || textBoxes.length === 0 || pts.length < 2) {
-      return false;
-    }
-
-    // If user drew loops/handwriting, do not apply text-band highlight
-    if (isHandwritingStroke(pts, canvas)) {
-      return true; // consume as rejected handwriting
-    }
-
-    const cw = Math.max(1, canvas.width);
-    const ch = Math.max(1, canvas.height);
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const p of pts) {
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-    }
-
-    const padY = ch * 0.012;
-    const padX = cw * 0.01;
-    const nMinX = (minX - padX) / cw;
-    const nMaxX = (maxX + padX) / cw;
-    const nMinY = (minY - padY) / ch;
-    const nMaxY = (maxY + padY) / ch;
-
-    const matched = textBoxes.filter((box) => {
-      const overlapsX = box.x1 >= nMinX && box.x0 <= nMaxX;
-      const overlapsY = box.y1 >= nMinY && box.y0 <= nMaxY;
-      return overlapsX && overlapsY;
-    });
-
-    if (matched.length === 0) {
-      return false;
-    }
-
-    const sctx = scratch.getContext("2d");
-    sctx.clearRect(0, 0, scratch.width, scratch.height);
-    sctx.save();
-    sctx.fillStyle = color;
-
-    // Group matched boxes by line (similar y0) and draw clean straight highlight bars
-    const sorted = [...matched].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
-    const lines = [];
-    for (const box of sorted) {
-      const midY = (box.y0 + box.y1) / 2;
-      const targetLine = lines.find((ln) => {
-        const lMid = (ln.y0 + ln.y1) / 2;
-        return Math.abs(lMid - midY) < Math.max(0.02, (box.y1 - box.y0) * 0.65);
-      });
-      if (targetLine) {
-        targetLine.x0 = Math.min(targetLine.x0, box.x0);
-        targetLine.x1 = Math.max(targetLine.x1, box.x1);
-        targetLine.y0 = Math.min(targetLine.y0, box.y0);
-        targetLine.y1 = Math.max(targetLine.y1, box.y1);
-      } else {
-        lines.push({ ...box });
-      }
-    }
-
-    const extraThickness = Math.max(0, (strokeWidth - 4) * 1.5);
-    for (const ln of lines) {
-      const rx = ln.x0 * cw;
-      const ry = ln.y0 * ch - extraThickness / 2;
-      const rw = Math.max(8, (ln.x1 - ln.x0) * cw);
-      const rh = Math.max(10, (ln.y1 - ln.y0) * ch + extraThickness);
-      const radius = Math.min(6, rh / 3);
-
-      sctx.beginPath();
-      sctx.roundRect(rx, ry, rw, rh, radius);
-      sctx.fill();
-    }
-
-    sctx.restore();
-    compositeStrokeToMain(canvas, scratch, true);
-    return true;
   }
 
   function drawOnScratch(sctx, prevPt, currPt, midPt, isHighlight) {
@@ -478,7 +283,6 @@ export default function FileViewerModal({ file, onClose }) {
     drawingRef.current = true;
     prevPtRef.current = pt;
     midPtRef.current = pt;
-    strokePointsRef.current = [pt];
 
     const { scratch, sctx } = prepareScratch(canvas);
     drawOnScratch(sctx, pt, pt, null, tool === "highlight");
@@ -497,8 +301,6 @@ export default function FileViewerModal({ file, onClose }) {
     e.stopPropagation();
 
     const currPt = getCanvasPoint(e.clientX, e.clientY);
-    strokePointsRef.current.push(currPt);
-
     const nextMid = {
       x: (prevPtRef.current.x + currPt.x) / 2,
       y: (prevPtRef.current.y + currPt.y) / 2,
@@ -521,29 +323,8 @@ export default function FileViewerModal({ file, onClose }) {
   function handleCanvasPointerUp(e) {
     if (!drawingRef.current) return;
     drawingRef.current = false;
-
-    const canvas = canvasRef.current;
-    const scratch = scratchCanvasRef.current;
-    if (canvas && scratch && tool === "highlight" && smartTextHighlight) {
-      const handledByText = applyDetectedTextHighlight(
-        canvas,
-        scratch,
-        strokePointsRef.current,
-      );
-      if (handledByText && isHandwritingStroke(strokePointsRef.current, canvas)) {
-        // Restore canvas without handwriting when smart text highlight is active
-        if (baseBeforeStrokeRef.current) {
-          const ctx = canvas.getContext("2d");
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(baseBeforeStrokeRef.current, 0, 0);
-        }
-        setStatusMsg("Handwriting ignored in Text Highlight mode.");
-      }
-    }
-
     prevPtRef.current = null;
     midPtRef.current = null;
-    strokePointsRef.current = [];
     baseBeforeStrokeRef.current = null;
 
     try {
@@ -962,26 +743,6 @@ export default function FileViewerModal({ file, onClose }) {
             >
               Highlight
             </button>
-            {tool === "highlight" && kind === "image" && (
-              <button
-                type="button"
-                disabled={detectingText}
-                onClick={() => {
-                  const next = !smartTextHighlight;
-                  setSmartTextHighlight(next);
-                  if (next && textBoxes.length === 0) {
-                    runTextDetection();
-                  }
-                }}
-                style={pillBtnStyle(smartTextHighlight)}
-              >
-                {detectingText
-                  ? "Scanning Text..."
-                  : smartTextHighlight
-                    ? "Text Highlight: On"
-                    : "Text Highlight: Off"}
-              </button>
-            )}
 
             <div
               style={{
