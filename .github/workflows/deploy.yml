@@ -44,6 +44,7 @@ jobs:
             "runNumber": "${GITHUB_RUN_NUMBER}"
           }
           EOF
+          cat dist/version.json
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
