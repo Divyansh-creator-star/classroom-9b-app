@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { classifyFile, triggerDownload } from "../lib/fileHelpers";
 
 const COLORS = ["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#e2e8f0"];
+const DEFAULT_PEN_DARKNESS = 96;
+const DEFAULT_HIGHLIGHT_DARKNESS = 25;
 
 function sanitizeName(name) {
   const clean = String(name || "download")
@@ -58,11 +60,31 @@ export default function FileViewerModal({ file, onClose }) {
   // Annotation state
   const [annotateMode, setAnnotateMode] = useState(false);
   const [tool, setTool] = useState("pen"); // "pen" | "highlight"
+  const [penDarkness, setPenDarkness] = useState(DEFAULT_PEN_DARKNESS); // 10..100 (%)
+  const [highlightDarkness, setHighlightDarkness] = useState(
+    DEFAULT_HIGHLIGHT_DARKNESS,
+  ); // 10..100 (%)
   const [color, setColor] = useState(COLORS[0]);
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [textNote, setTextNote] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+
+  const activeDarkness =
+    tool === "highlight" ? highlightDarkness : penDarkness;
+
+  function handleDarknessChange(nextValue) {
+    const clamped = Math.min(100, Math.max(10, Number(nextValue) || 10));
+    if (tool === "highlight") {
+      setHighlightDarkness(clamped);
+    } else {
+      setPenDarkness(clamped);
+    }
+  }
+
+  function handleSelectTool(nextTool) {
+    setTool(nextTool);
+  }
 
   const modalBoxRef = useRef(null);
   const stageRef = useRef(null);
@@ -94,6 +116,8 @@ export default function FileViewerModal({ file, onClose }) {
     setRotation(0);
     setAnnotateMode(false);
     setTool("pen");
+    setPenDarkness(DEFAULT_PEN_DARKNESS);
+    setHighlightDarkness(DEFAULT_HIGHLIGHT_DARKNESS);
     setColor(COLORS[0]);
     setStrokeWidth(4);
     setTextNote("");
@@ -229,7 +253,7 @@ export default function FileViewerModal({ file, onClose }) {
     return { scratch, sctx };
   }
 
-  function compositeStrokeToMain(canvas, scratch, isHighlight) {
+  function compositeStrokeToMain(canvas, scratch, darknessPercent) {
     const ctx = canvas.getContext("2d");
     if (!ctx || !baseBeforeStrokeRef.current) return;
 
@@ -238,7 +262,7 @@ export default function FileViewerModal({ file, onClose }) {
 
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = isHighlight ? 0.25 : 0.96;
+    ctx.globalAlpha = Math.min(1, Math.max(0.05, darknessPercent / 100));
     ctx.drawImage(scratch, 0, 0);
     ctx.restore();
   }
@@ -286,7 +310,7 @@ export default function FileViewerModal({ file, onClose }) {
 
     const { scratch, sctx } = prepareScratch(canvas);
     drawOnScratch(sctx, pt, pt, null, tool === "highlight");
-    compositeStrokeToMain(canvas, scratch, tool === "highlight");
+    compositeStrokeToMain(canvas, scratch, activeDarkness);
   }
 
   function handleCanvasPointerMove(e) {
@@ -314,7 +338,7 @@ export default function FileViewerModal({ file, onClose }) {
       midPtRef.current,
       tool === "highlight",
     );
-    compositeStrokeToMain(canvas, scratch, tool === "highlight");
+    compositeStrokeToMain(canvas, scratch, activeDarkness);
 
     prevPtRef.current = currPt;
     midPtRef.current = nextMid;
@@ -592,7 +616,7 @@ export default function FileViewerModal({ file, onClose }) {
               alignItems: "center",
               justifyContent: "space-between",
               gap: 6,
-              padding: "8px 10px",
+              padding: "28px 10px 10px",
               background: "#1e293b",
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
@@ -646,7 +670,7 @@ export default function FileViewerModal({ file, onClose }) {
               alignItems: "center",
               justifyContent: "space-between",
               gap: 6,
-              padding: "10px 12px",
+              padding: "16px 12px 10px",
               background: "#1e293b",
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
@@ -731,14 +755,14 @@ export default function FileViewerModal({ file, onClose }) {
           >
             <button
               type="button"
-              onClick={() => setTool("pen")}
+              onClick={() => handleSelectTool("pen")}
               style={pillBtnStyle(tool === "pen")}
             >
               Pen
             </button>
             <button
               type="button"
-              onClick={() => setTool("highlight")}
+              onClick={() => handleSelectTool("highlight")}
               style={pillBtnStyle(tool === "highlight")}
             >
               Highlight
@@ -791,7 +815,28 @@ export default function FileViewerModal({ file, onClose }) {
                 max="16"
                 value={strokeWidth}
                 onChange={(e) => setStrokeWidth(Number(e.target.value))}
-                style={{ width: 76, accentColor: "#38bdf8" }}
+                style={{ width: 68, accentColor: "#38bdf8" }}
+              />
+            </label>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+                fontSize: 11,
+                color: "#cbd5e1",
+                flexShrink: 0,
+              }}
+            >
+              Darkness ({activeDarkness}%)
+              <input
+                type="range"
+                min="10"
+                max="100"
+                value={activeDarkness}
+                onChange={(e) => handleDarknessChange(e.target.value)}
+                style={{ width: 68, accentColor: "#38bdf8" }}
               />
             </label>
 
