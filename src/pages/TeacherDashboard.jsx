@@ -244,6 +244,15 @@ function normalizeConfig(saved) {
         .filter((st) => st.roll >= 1 && st.name.length > 0)
     : [];
 
+  const passHash =
+    typeof saved?.teacherPasscodeHash === "string" &&
+    saved.teacherPasscodeHash.trim()
+      ? saved.teacherPasscodeHash.trim()
+      : typeof saved?.teacherPasscode === "string" &&
+          saved.teacherPasscode.trim()
+        ? saved.teacherPasscode.trim()
+        : "";
+
   return {
     className: cleanClass,
     sectionName: rawSection,
@@ -255,12 +264,7 @@ function normalizeConfig(saved) {
       : DEFAULT_HOLIDAYS,
     students: cleanStudents,
     teachers: Array.isArray(saved?.teachers) ? saved.teachers : [],
-    teacherPasscodeHash:
-      typeof saved?.teacherPasscodeHash === "string"
-        ? saved.teacherPasscodeHash
-        : typeof saved?.teacherPasscode === "string"
-          ? saved.teacherPasscode
-          : "",
+    teacherPasscodeHash: passHash,
   };
 }
 
@@ -341,6 +345,7 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   const [passcode, setPasscode] = useState("");
   const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState("");
+  const [syncError, setSyncError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [hasStoredPasscode, setHasStoredPasscode] = useState(() => {
     const initial = loadConfig();
@@ -351,12 +356,32 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
     const unsub = onSnapshot(
       doc(db, "settings", "class9b"),
       (snap) => {
-        if (!snap.exists()) return;
-        const merged = normalizeConfig({ ...loadConfig(), ...snap.data() });
+        setSyncError("");
+        if (!snap.exists()) {
+          setHasStoredPasscode(Boolean(loadConfig().teacherPasscodeHash));
+          return;
+        }
+        const current = loadConfig();
+        const incoming = snap.data() || {};
+        const merged = normalizeConfig({
+          ...current,
+          ...incoming,
+          teacherPasscodeHash:
+            (typeof incoming.teacherPasscodeHash === "string" &&
+            incoming.teacherPasscodeHash.trim()) ||
+            (typeof incoming.teacherPasscode === "string" &&
+            incoming.teacherPasscode.trim()) ||
+            current.teacherPasscodeHash ||
+            "",
+        });
         saveConfigLocal(merged);
         setHasStoredPasscode(Boolean(merged.teacherPasscodeHash));
       },
-      () => {},
+      (err) => {
+        setSyncError(
+          err?.message || "Could not read settings/class9b from Firebase.",
+        );
+      },
     );
     return () => unsub?.();
   }, []);
@@ -373,7 +398,9 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
 
       if (!storedHash) {
         setError(
-          "No teacher passcode found in Firebase settings yet. Set one in Teacher Dashboard.",
+          syncError
+            ? `Firebase sync error: ${syncError}`
+            : "No teacher passcode found in Firebase settings yet. Set one in Teacher Dashboard.",
         );
         return;
       }
@@ -400,9 +427,11 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         <span className="eyebrow">TEACHER ACCESS</span>
         <h2 className="rgb-text">Unlock Teacher Dashboard</h2>
         <p>
-          {hasStoredPasscode
-            ? "Enter your teacher passcode to manage the class."
-            : "Checking Firebase settings for a teacher passcode..."}
+          {syncError
+            ? `Firebase issue: ${syncError}`
+            : hasStoredPasscode
+              ? "Enter your teacher passcode to manage the class."
+              : "Checking Firebase settings for a teacher passcode..."}
         </p>
 
         <label className="form-label">
@@ -514,14 +543,28 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
       doc(db, "settings", "class9b"),
       (snap) => {
         if (!snap.exists()) return;
-        const merged = normalizeConfig({ ...loadConfig(), ...snap.data() });
+        const current = loadConfig();
+        const incoming = snap.data() || {};
+        const merged = normalizeConfig({
+          ...current,
+          ...incoming,
+          teacherPasscodeHash:
+            (typeof incoming.teacherPasscodeHash === "string" &&
+            incoming.teacherPasscodeHash.trim()) ||
+            (typeof incoming.teacherPasscode === "string" &&
+            incoming.teacherPasscode.trim()) ||
+            current.teacherPasscodeHash ||
+            "",
+        });
         saveConfigLocal(merged);
         setConfig(merged);
         setClassNameInput(merged.className);
         setSectionNameInput(merged.sectionName);
         setTotalStudentsInput(String(merged.totalStudents));
       },
-      () => {},
+      (err) => {
+        setStatusMsg(err?.message || "Could not sync settings with Firebase.");
+      },
     );
 
     const unsubEntries = subscribeCollection(
@@ -564,8 +607,8 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
       setConfig(normalized);
       await saveSettingsDoc(normalized, "class9b");
       notify("Saved changes to cloud.");
-    } catch {
-      notify("Saved locally, check connection for cloud sync.");
+    } catch (err) {
+      notify(err?.message || "Saved locally, check connection for cloud sync.");
     } finally {
       setSaving(false);
     }
