@@ -18,6 +18,8 @@ import {
 } from "./lib/cloudDb";
 import { uploadToCloudinary } from "./lib/cloudinary";
 import FileViewerModal from "./components/FileViewerModal";
+import ReactionBar from "./components/ReactionBar";
+import { toggleEmojiReaction } from "./lib/reactions";
 import { classifyFile, loadLocalFileState } from "./lib/fileHelpers";
 import spectrumDLogo from "./assets/logo-spectrumd.jpg";
 import "./style.css";
@@ -706,6 +708,7 @@ function EntryCard({
   viewerTick,
   onOpenFile,
   onReply,
+  onReact,
   onCopy,
 }) {
   const [replying, setReplying] = useState(false);
@@ -727,6 +730,8 @@ function EntryCard({
     isValidPhotoUrl(profile?.photo)
       ? profile.photo
       : "";
+
+  const currentUserId = `roll-${profile?.roll || "anon"}`;
 
   return (
     <article className="entry-card">
@@ -780,6 +785,12 @@ function EntryCard({
               ))}
             </div>
           )}
+
+          <ReactionBar
+            reactions={entry.reactions}
+            currentUserId={currentUserId}
+            onToggleReaction={(emoji) => onReact?.(emoji)}
+          />
 
           {isDoubt && (
             <div className="reply-area">
@@ -1511,12 +1522,15 @@ function GroupChatPanel({
   viewerTick,
   onOpenFile,
   onSendMessage,
+  onReactMessage,
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const fileRef = useRef(null);
+
+  const currentUserId = `roll-${profile?.roll || "anon"}`;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -1548,6 +1562,7 @@ function GroupChatPanel({
           size: f.size,
           blob: f,
         })),
+        reactions: {},
         time: Date.now(),
       });
       setText("");
@@ -1678,6 +1693,13 @@ function GroupChatPanel({
                       ))}
                     </div>
                   )}
+
+                  <ReactionBar
+                    compact
+                    reactions={msg.reactions}
+                    currentUserId={currentUserId}
+                    onToggleReaction={(emoji) => onReactMessage?.(msg, emoji)}
+                  />
                 </div>
               </div>
             </article>
@@ -1757,6 +1779,7 @@ function Composer({
           size: file.size,
           blob: file,
         })),
+        reactions: {},
         replies: [],
       });
     } finally {
@@ -2248,6 +2271,7 @@ function App({ onOpenTeacherMode }) {
             ? profile.photo
             : "",
         files: cloudFiles,
+        reactions: entry.reactions || {},
         time: entry.time || Date.now(),
       };
       await createItem("entries", docData);
@@ -2261,6 +2285,26 @@ function App({ onOpenTeacherMode }) {
       setToast(
         "Could not save this post. Check your internet or upload preset.",
       );
+    }
+  }
+
+  async function handleReactEntry(entry, emoji) {
+    if (!isSignedIn || !entry?.id) return;
+    const userId = `roll-${profile?.roll || "anon"}`;
+    const nextReactions = toggleEmojiReaction(
+      entry.reactions || {},
+      emoji,
+      userId,
+    );
+    setEntries((prev) =>
+      prev.map((item) =>
+        item.id === entry.id ? { ...item, reactions: nextReactions } : item,
+      ),
+    );
+    try {
+      await updateItem("entries", entry.id, { reactions: nextReactions });
+    } catch {
+      setToast("Could not update reaction.");
     }
   }
 
@@ -2281,11 +2325,32 @@ function App({ onOpenTeacherMode }) {
             ? profile.photo
             : "",
         files: cloudFiles,
+        reactions: msg.reactions || {},
         time: msg.time || Date.now(),
       });
       setToast("Sent to group chat.");
     } catch {
       setToast("Could not send chat message.");
+    }
+  }
+
+  async function handleReactChatMessage(msg, emoji) {
+    if (!isSignedIn || !msg?.id) return;
+    const userId = `roll-${profile?.roll || "anon"}`;
+    const nextReactions = toggleEmojiReaction(
+      msg.reactions || {},
+      emoji,
+      userId,
+    );
+    setChatMessages((prev) =>
+      prev.map((item) =>
+        item.id === msg.id ? { ...item, reactions: nextReactions } : item,
+      ),
+    );
+    try {
+      await updateItem("chat", msg.id, { reactions: nextReactions });
+    } catch {
+      setToast("Could not update chat reaction.");
     }
   }
 
@@ -2797,6 +2862,7 @@ function App({ onOpenTeacherMode }) {
                 viewerTick={viewerTick}
                 onOpenFile={(file) => setActiveFile(file)}
                 onSendMessage={handleSendChat}
+                onReactMessage={handleReactChatMessage}
               />
             </>
           )}
@@ -3064,6 +3130,7 @@ function App({ onOpenTeacherMode }) {
                           viewerTick={viewerTick}
                           onOpenFile={(file) => setActiveFile(file)}
                           onCopy={() => setToast("Copied post details!")}
+                          onReact={(emoji) => handleReactEntry(entry, emoji)}
                           onReply={async (reply) => {
                             try {
                               const nextReplies = [
