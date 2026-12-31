@@ -31,14 +31,3 @@ export function toggleEmojiReaction(
 
   return next;
 }
-
-export function getReactionCount(reactions = {}, emoji) {
-  const value = reactions?.[emoji];
-  if (Array.isArray(value)) return value.length;
-  return Number(value || 0);
-}
-
-export function hasUserReacted(reactions = {}, emoji, userId = "current-user") {
-  const value = reactions?.[emoji];
-  return Array.isArray(value) && value.includes(userId);
-}
