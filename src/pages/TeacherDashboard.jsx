@@ -11,9 +11,6 @@ import {
 
 const CONFIG_KEY = "class9b-config";
 const TEACHER_UNLOCK_KEY = "class9b-teacher-unlocked";
-const ENV_TEACHER_PASSCODE = String(
-  import.meta.env?.VITE_TEACHER_PASSCODE || "",
-).trim();
 
 const DEFAULT_SUBJECTS = [
   "Mathematics",
@@ -345,6 +342,24 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [hasStoredPasscode, setHasStoredPasscode] = useState(() => {
+    const initial = loadConfig();
+    return Boolean(initial.teacherPasscodeHash);
+  });
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, "settings", "class9b"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const merged = normalizeConfig({ ...loadConfig(), ...snap.data() });
+        saveConfigLocal(merged);
+        setHasStoredPasscode(Boolean(merged.teacherPasscodeHash));
+      },
+      () => {},
+    );
+    return () => unsub?.();
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -356,18 +371,14 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
       const cfg = loadConfig();
       const storedHash = cfg.teacherPasscodeHash || "";
 
-      let ok = false;
-      if (storedHash) {
-        ok = await verifySecret(passcode, storedHash);
-      } else if (ENV_TEACHER_PASSCODE) {
-        ok = constantTimeEqual(passcode, ENV_TEACHER_PASSCODE);
-      } else {
+      if (!storedHash) {
         setError(
-          "No teacher passcode has been set yet. Set one in Teacher Dashboard or pass VITE_TEACHER_PASSCODE in your build.",
+          "No teacher passcode found in Firebase settings yet. Set one in Teacher Dashboard.",
         );
         return;
       }
 
+      const ok = await verifySecret(passcode, storedHash);
       if (!ok) {
         setError("Incorrect teacher passcode.");
         return;
@@ -388,7 +399,11 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
       >
         <span className="eyebrow">TEACHER ACCESS</span>
         <h2 className="rgb-text">Unlock Teacher Dashboard</h2>
-        <p>Enter your teacher passcode to manage the class.</p>
+        <p>
+          {hasStoredPasscode
+            ? "Enter your teacher passcode to manage the class."
+            : "Checking Firebase settings for a teacher passcode..."}
+        </p>
 
         <label className="form-label">
           Teacher passcode
