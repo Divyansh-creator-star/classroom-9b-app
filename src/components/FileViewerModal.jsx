@@ -1,536 +1,644 @@
-import React, { useEffect, useRef, useState } from "react";
-import {
-  classifyFile,
-  clearLocalFileState,
-  loadLocalFileState,
-  saveLocalFileState,
-  triggerDownload,
-} from "../lib/fileHelpers";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { classifyFile, triggerDownload } from "../../lib/fileHelpers";
+
+const COLORS = ["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#111827"];
+
+function sanitizeName(name) {
+  const clean = String(name || "download")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .trim();
+  return clean || "download";
+}
+
+function resolveInitialSource(file) {
+  if (file?.blob instanceof Blob) {
+    return {
+      src: URL.createObjectURL(file.blob),
+      revoke: true,
+      blob: file.blob,
+    };
+  }
+  if (typeof file?.url === "string" && file.url.trim()) {
+    return {
+      src: file.url.trim(),
+      revoke: false,
+      blob: null,
+    };
+  }
+  return {
+    src: "",
+    revoke: false,
+    blob: null,
+  };
+}
 
 export default function FileViewerModal({ file, onClose }) {
-  const kind = classifyFile(file);
-  const savedState = loadLocalFileState(file);
+  const kind = useMemo(() => classifyFile(file), [file]);
+  const safeName = useMemo(() => sanitizeName(file?.name), [file?.name]);
 
-  const [rotation, setRotation] = useState(Number(savedState?.rotation) || 0);
-  const [zoom, setZoom] = useState(Number(savedState?.zoom) || 1);
-  const [mode, setMode] = useState("view"); // "view" | "edit" | "annotate"
+  const [sourceInfo, setSourceInfo] = useState(() => resolveInitialSource(file));
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0); // 1-direction only: 0, 90, 180, 270
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Image filter & canvas annotation state (local only)
-  const [brightness, setBrightness] = useState(
-    Number(savedState?.brightness) || 100,
-  );
-  const [contrast, setContrast] = useState(Number(savedState?.contrast) || 100);
-  const [grayscale, setGrayscale] = useState(Number(savedState?.grayscale) || 0);
-  const [brushColor, setBrushColor] = useState("#ff2a55");
-  const [brushSize, setBrushSize] = useState(4);
-  const [textAnnotation, setTextAnnotation] = useState("");
-  const [editedImageDataUrl, setEditedImageDataUrl] = useState(
-    savedState?.editedImageDataUrl || "",
-  );
-
-  // Text / document editing & personal notes (local only)
-  const [textContent, setTextContent] = useState(savedState?.textContent || "");
-  const [personalNotes, setPersonalNotes] = useState(
-    savedState?.personalNotes || "",
-  );
+  // Annotation state
+  const [annotateMode, setAnnotateMode] = useState(false);
+  const [tool, setTool] = useState("pen"); // "pen" | "highlight"
+  const [color, setColor] = useState(COLORS[0]);
+  const [strokeWidth, setStrokeWidth] = useState(4);
+  const [textNotes, setTextNotes] = useState("");
+  const [downloading, setDownloading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
+  const modalBoxRef = useRef(null);
   const canvasRef = useRef(null);
-  const isDrawingRef = useRef(false);
+  const drawingRef = useRef(false);
   const lastPointRef = useRef(null);
 
   useEffect(() => {
-    if (!statusMsg) return;
-    const t = setTimeout(() => setStatusMsg(""), 2500);
-    return () => clearTimeout(t);
-  }, [statusMsg]);
+    const next = resolveInitialSource(file);
+    setSourceInfo((prev) => {
+      if (prev?.revoke && prev?.src) {
+        try {
+          URL.revokeObjectURL(prev.src);
+        } catch {}
+      }
+      return next;
+    });
+    setZoom(1);
+    setRotation(0);
+    setAnnotateMode(false);
+    setTool("pen");
+    setColor(COLORS[0]);
+    setStrokeWidth(4);
+    setTextNotes("");
+    setStatusMsg("");
+  }, [file]);
 
   useEffect(() => {
-    if (kind !== "text" || !file?.url) return;
-    if (savedState?.textContent) return;
-
-    let active = true;
-    fetch(file.url)
-      .then((res) => res.text())
-      .then((txt) => {
-        if (active) setTextContent(txt);
-      })
-      .catch(() => {});
     return () => {
-      active = false;
+      if (sourceInfo?.revoke && sourceInfo?.src) {
+        try {
+          URL.revokeObjectURL(sourceInfo.src);
+        } catch {}
+      }
     };
-  }, [file, kind, savedState?.textContent]);
+  }, [sourceInfo]);
 
-  function initImageCanvas() {
+  useEffect(() => {
+    function handleFsChange() {
+      const activeEl = document.fullscreenElement || document.webkitFullscreenElement;
+      setIsFullscreen(Boolean(activeEl));
+    }
+    document.addEventListener("fullscreenchange", handleFsChange);
+    document.addEventListener("webkitfullscreenchange", handleFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFsChange);
+      document.removeEventListener("webkitfullscreenchange", handleFsChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!annotateMode || kind !== "image") return;
     const canvas = canvasRef.current;
-    if (!canvas || kind !== "image") return;
+    if (!canvas) return;
+    if (!canvas.width || !canvas.height) {
+      canvas.width = 900;
+      canvas.height = 600;
+    }
+  }, [annotateMode, kind, rotation]);
 
-    const ctx = canvas.getContext("2d");
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-
-    img.onload = () => {
-      const maxW = 860;
-      const scale = img.width > maxW ? maxW / img.width : 1;
-      canvas.width = Math.max(300, Math.round(img.width * scale));
-      canvas.height = Math.max(220, Math.round(img.height * scale));
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    };
-
-    img.src = editedImageDataUrl || file.url;
+  function handleRotateOneWay() {
+    setRotation((prev) => (prev + 90) % 360);
   }
 
-  useEffect(() => {
-    if (mode === "annotate" && kind === "image") {
-      initImageCanvas();
+  function handleZoomIn() {
+    setZoom((z) => Math.min(3.5, Number((z + 0.25).toFixed(2))));
+  }
+
+  function handleZoomOut() {
+    setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))));
+  }
+
+  async function toggleFullscreen() {
+    const nextState = !isFullscreen;
+    setIsFullscreen(nextState);
+
+    const el = modalBoxRef.current;
+    try {
+      if (nextState && el?.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (!nextState && document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Fallback CSS fullscreen state remains active even if native fullscreen is blocked
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, kind, file?.url]);
+  }
 
   function getCanvasCoords(e) {
     const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches?.[0]?.clientX ?? e.clientX;
     const clientY = e.touches?.[0]?.clientY ?? e.clientY;
-    const scaleX = canvas.width / (rect.width || 1);
-    const scaleY = canvas.height / (rect.height || 1);
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
     return {
       x: (clientX - rect.left) * scaleX,
       y: (clientY - rect.top) * scaleY,
     };
   }
 
-  function startStroke(e) {
-    if (kind !== "image") return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    isDrawingRef.current = true;
-    lastPointRef.current = getCanvasCoords(e);
-  }
-
-  function moveStroke(e) {
-    if (!isDrawingRef.current || kind !== "image") return;
+  function startDraw(e) {
+    if (!annotateMode || kind !== "image") return;
+    e.stopPropagation();
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    if (!ctx) return;
 
     const pt = getCanvasCoords(e);
-    const prev = lastPointRef.current || pt;
+    drawingRef.current = true;
+    lastPointRef.current = pt;
 
-    ctx.strokeStyle = brushColor;
-    ctx.lineWidth = brushSize;
+    ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    if (tool === "highlight") {
+      ctx.globalCompositeOperation = "multiply";
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = Math.max(12, strokeWidth * 3);
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = strokeWidth;
+    }
     ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
+    ctx.moveTo(pt.x, pt.y);
+    ctx.lineTo(pt.x + 0.01, pt.y + 0.01);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function moveDraw(e) {
+    if (!drawingRef.current || !annotateMode || kind !== "image") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!ctx || !lastPointRef.current) return;
+
+    const pt = getCanvasCoords(e);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (tool === "highlight") {
+      ctx.globalCompositeOperation = "multiply";
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = Math.max(12, strokeWidth * 3);
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = strokeWidth;
+    }
+    ctx.beginPath();
+    ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y);
     ctx.lineTo(pt.x, pt.y);
     ctx.stroke();
+    ctx.restore();
 
     lastPointRef.current = pt;
   }
 
-  function endStroke() {
-    isDrawingRef.current = false;
+  function endDraw() {
+    drawingRef.current = false;
     lastPointRef.current = null;
   }
 
-  function stampTextOnCanvas() {
+  function clearAnnotations() {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    const cleanText = textAnnotation.trim();
-    if (!canvas || !ctx || !cleanText) return;
-
-    ctx.font = `bold ${Math.max(16, brushSize * 5)}px sans-serif`;
-    ctx.fillStyle = brushColor;
-    ctx.fillText(cleanText, 24, 42);
-    setTextAnnotation("");
-    setStatusMsg("Added text annotation to canvas.");
+    if (canvas && ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    setTextNotes("");
+    setStatusMsg("Cleared annotations.");
   }
 
-  function saveLocalChanges() {
-    let nextDataUrl = editedImageDataUrl;
-    if (kind === "image" && mode === "annotate" && canvasRef.current) {
-      try {
-        nextDataUrl = canvasRef.current.toDataURL("image/png");
-        setEditedImageDataUrl(nextDataUrl);
-      } catch {
-        setStatusMsg("Canvas export blocked by cross-origin headers; notes saved.");
-      }
+  async function buildMergedImageBlob() {
+    const baseImg = new Image();
+    baseImg.crossOrigin = "anonymous";
+
+    await new Promise((resolve, reject) => {
+      baseImg.onload = resolve;
+      baseImg.onerror = reject;
+      baseImg.src = sourceInfo.src;
+    });
+
+    const swapSides = rotation % 180 !== 0;
+    const outW = swapSides ? baseImg.naturalHeight : baseImg.naturalWidth;
+    const outH = swapSides ? baseImg.naturalWidth : baseImg.naturalHeight;
+
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = Math.max(1, outW);
+    exportCanvas.height = Math.max(1, outH);
+    const ctx = exportCanvas.getContext("2d");
+
+    ctx.save();
+    ctx.translate(exportCanvas.width / 2, exportCanvas.height / 2);
+    ctx.rotate((rotation * Math.PI) / 180);
+    ctx.drawImage(
+      baseImg,
+      -baseImg.naturalWidth / 2,
+      -baseImg.naturalHeight / 2,
+    );
+    ctx.restore();
+
+    if (canvasRef.current && annotateMode) {
+      ctx.drawImage(canvasRef.current, 0, 0, exportCanvas.width, exportCanvas.height);
     }
 
-    saveLocalFileState(file, {
-      rotation,
-      zoom,
-      brightness,
-      contrast,
-      grayscale,
-      editedImageDataUrl: nextDataUrl,
-      textContent,
-      personalNotes,
+    if (textNotes.trim()) {
+      ctx.save();
+      ctx.fillStyle = "rgba(17, 24, 39, 0.85)";
+      ctx.fillRect(16, exportCanvas.height - 76, exportCanvas.width - 32, 60);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "16px sans-serif";
+      ctx.fillText(textNotes.trim().slice(0, 140), 28, exportCanvas.height - 40);
+      ctx.restore();
+    }
+
+    return new Promise((resolve) => {
+      exportCanvas.toBlob((blob) => resolve(blob), "image/png");
     });
-    setStatusMsg("Saved locally on your device only.");
   }
 
-  function resetLocalChanges() {
-    clearLocalFileState(file);
-    setRotation(0);
-    setZoom(1);
-    setBrightness(100);
-    setContrast(100);
-    setGrayscale(0);
-    setEditedImageDataUrl("");
-    setPersonalNotes("");
-    setStatusMsg("Reset local edits for this file.");
-  }
+  async function handleDirectDownload() {
+    if (downloading) return;
+    setDownloading(true);
+    setStatusMsg("");
 
-  function handleDownload() {
-    const baseName = file?.name || "file";
-    if (kind === "image") {
-      if (mode === "annotate" && canvasRef.current) {
+    try {
+      if (kind === "image" && sourceInfo.src && (annotateMode || rotation !== 0)) {
         try {
-          canvasRef.current.toBlob((blob) => {
-            if (blob) {
-              triggerDownload(blob, `annotated-${baseName}.png`);
-              setStatusMsg("Downloaded annotated image.");
-              return;
-            }
-            triggerDownload(file.url, baseName);
-          }, "image/png");
-          return;
-        } catch {}
+          const mergedBlob = await buildMergedImageBlob();
+          if (mergedBlob) {
+            const downloadName = safeName.endsWith(".png")
+              ? safeName
+              : `${safeName.replace(/\.[^.]+$/, "") || "image"}-annotated.png`;
+            triggerDownload(mergedBlob, downloadName);
+            setStatusMsg("Downloaded file.");
+            return;
+          }
+        } catch {
+          // If cross-origin canvas is tainted, fall back to direct blob fetch below
+        }
       }
-      if (editedImageDataUrl) {
-        triggerDownload(editedImageDataUrl, `edited-${baseName}.png`);
-        setStatusMsg("Downloaded edited image.");
+
+      if (sourceInfo.blob instanceof Blob) {
+        triggerDownload(sourceInfo.blob, safeName);
+        setStatusMsg("Downloaded file.");
         return;
       }
-    }
 
-    if (kind === "text" && mode === "edit") {
-      const blob = new Blob([textContent], {
-        type: file?.type || "text/plain;charset=utf-8",
-      });
-      triggerDownload(blob, `edited-${baseName}`);
-      setStatusMsg("Downloaded edited text file.");
-      return;
-    }
+      if (sourceInfo.src) {
+        const res = await fetch(sourceInfo.src, { mode: "cors" });
+        if (res.ok) {
+          const blob = await res.blob();
+          triggerDownload(blob, safeName);
+          setStatusMsg("Downloaded file.");
+          return;
+        }
+      }
 
-    triggerDownload(file.url, baseName);
-    setStatusMsg("Download started.");
+      triggerDownload(sourceInfo.src, safeName);
+      setStatusMsg("Started download.");
+    } catch {
+      if (sourceInfo.src) {
+        triggerDownload(sourceInfo.src, safeName);
+      }
+      setStatusMsg("Attempted direct download.");
+    } finally {
+      setDownloading(false);
+    }
   }
 
   if (!file) return null;
 
-  const activeMediaSrc = editedImageDataUrl || file.url;
-  const imageFilterStyle = {
-    filter: `brightness(${brightness}%) contrast(${contrast}%) grayscale(${grayscale}%)`,
-    transform: `rotate(${rotation}deg) scale(${zoom})`,
-    transition: "transform 0.2s ease, filter 0.15s ease",
-  };
-
   return (
     <div
       className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={file.name || "File viewer"}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        background: "rgba(0, 0, 0, 0.82)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: isFullscreen ? 0 : 12,
+      }}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
+        if (e.target === e.currentTarget && !isFullscreen) onClose?.();
       }}
     >
       <div
+        ref={modalBoxRef}
         className="profile-modal"
-        style={{ maxWidth: 960, width: "94vw", maxHeight: "90vh", overflowY: "auto" }}
+        role="dialog"
+        aria-modal="true"
+        style={
+          isFullscreen
+            ? {
+                width: "100vw",
+                height: "100vh",
+                maxWidth: "100vw",
+                maxHeight: "100vh",
+                borderRadius: 0,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }
+            : {
+                width: "min(920px, 96vw)",
+                maxHeight: "92vh",
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+              }
+        }
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <span className="eyebrow">LOCAL VIEWER · ONLY VISIBLE TO YOU</span>
-            <h2 style={{ margin: "4px 0" }}>{file.name || "Uploaded File"}</h2>
-          </div>
-          <button
-            type="button"
-            className="teacher-secondary-btn"
-            onClick={onClose}
-          >
-            Close
-          </button>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            flexWrap: "wrap",
-            marginTop: 12,
-            marginBottom: 12,
-          }}
-        >
-          <button
-            type="button"
-            className={mode === "view" ? "primary-button rgb-pill" : "teacher-secondary-btn"}
-            onClick={() => setMode("view")}
-          >
-            View
-          </button>
-          <button
-            type="button"
-            className={mode === "edit" ? "primary-button rgb-pill" : "teacher-secondary-btn"}
-            onClick={() => setMode("edit")}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            className={mode === "annotate" ? "primary-button rgb-pill" : "teacher-secondary-btn"}
-            onClick={() => setMode("annotate")}
-          >
-            Annotate
-          </button>
-          <button
-            type="button"
-            className="teacher-secondary-btn"
-            onClick={() => setRotation((r) => (r - 90 + 360) % 360)}
-          >
-            Rotate Left
-          </button>
-          <button
-            type="button"
-            className="teacher-secondary-btn"
-            onClick={() => setRotation((r) => (r + 90) % 360)}
-          >
-            Rotate Right
-          </button>
-          <button
-            type="button"
-            className="teacher-secondary-btn"
-            onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-          >
-            Zoom -
-          </button>
-          <button
-            type="button"
-            className="teacher-secondary-btn"
-            onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
-          >
-            Zoom +
-          </button>
-          <button
-            type="button"
-            className="teacher-primary-btn"
-            onClick={handleDownload}
-          >
-            Download
-          </button>
-          <button
-            type="button"
-            className="teacher-secondary-btn"
-            onClick={saveLocalChanges}
-          >
-            Save Locally
-          </button>
-          <button
-            type="button"
-            className="teacher-danger-btn"
-            onClick={resetLocalChanges}
-          >
-            Reset Local
-          </button>
-        </div>
-
-        {mode === "edit" && kind === "image" && (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-              gap: 12,
-              marginBottom: 12,
-            }}
-          >
-            <label>
-              Brightness ({brightness}%)
-              <input
-                type="range"
-                min="40"
-                max="160"
-                value={brightness}
-                onChange={(e) => setBrightness(Number(e.target.value))}
-              />
-            </label>
-            <label>
-              Contrast ({contrast}%)
-              <input
-                type="range"
-                min="40"
-                max="160"
-                value={contrast}
-                onChange={(e) => setContrast(Number(e.target.value))}
-              />
-            </label>
-            <label>
-              Grayscale ({grayscale}%)
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={grayscale}
-                onChange={(e) => setGrayscale(Number(e.target.value))}
-              />
-            </label>
-          </div>
-        )}
-
-        {mode === "annotate" && kind === "image" && (
+        {isFullscreen ? (
           <div
             style={{
               display: "flex",
-              gap: 10,
               flexWrap: "wrap",
               alignItems: "center",
-              marginBottom: 12,
+              justifyContent: "space-between",
+              gap: 8,
             }}
           >
-            <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" className="reply-button" onClick={handleZoomOut}>
+                Zoom -
+              </button>
+              <span style={{ alignSelf: "center", fontSize: 13 }}>
+                {Math.round(zoom * 100)}%
+              </span>
+              <button type="button" className="reply-button" onClick={handleZoomIn}>
+                Zoom +
+              </button>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={handleRotateOneWay}
+              >
+                Rotate ({rotation}°)
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setAnnotateMode((v) => !v)}
+              >
+                {annotateMode ? "Exit Annotate" : "Annotate"}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="teacher-secondary-btn"
+              onClick={toggleFullscreen}
+            >
+              Exit Full Screen
+            </button>
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <div>
+              <strong>{safeName}</strong>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>
+                Type: {kind.toUpperCase()} · Rotation: {rotation}° · Zoom:{" "}
+                {Math.round(zoom * 100)}%
+              </div>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" className="reply-button" onClick={handleZoomOut}>
+                Zoom -
+              </button>
+              <button type="button" className="reply-button" onClick={handleZoomIn}>
+                Zoom +
+              </button>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={handleRotateOneWay}
+              >
+                Rotate ({rotation}°)
+              </button>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={() => setAnnotateMode((v) => !v)}
+              >
+                {annotateMode ? "Done Annotating" : "Annotate"}
+              </button>
+              <button
+                type="button"
+                className="reply-button"
+                onClick={toggleFullscreen}
+              >
+                Full Screen
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={downloading}
+                onClick={handleDirectDownload}
+              >
+                {downloading ? "Downloading..." : "Download"}
+              </button>
+              <button
+                type="button"
+                className="teacher-danger-btn"
+                onClick={() => onClose?.()}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+
+        {annotateMode && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 10,
+              padding: 10,
+              borderRadius: 10,
+              border: "1px solid rgba(128,128,128,0.35)",
+            }}
+          >
+            <button
+              type="button"
+              className={tool === "pen" ? "primary-button" : "reply-button"}
+              onClick={() => setTool("pen")}
+            >
               Pen
-              <input
-                type="color"
-                value={brushColor}
-                onChange={(e) => setBrushColor(e.target.value)}
-              />
-            </label>
-            <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              Size
+            </button>
+            <button
+              type="button"
+              className={tool === "highlight" ? "primary-button" : "reply-button"}
+              onClick={() => setTool("highlight")}
+            >
+              Highlight
+            </button>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              {COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Color ${hex}`}
+                  onClick={() => setColor(hex)}
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    backgroundColor: hex,
+                    border:
+                      color === hex ? "3px solid #ffffff" : "1px solid #000000",
+                    cursor: "pointer",
+                  }}
+                />
+              ))}
+            </div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+              Adjust ({strokeWidth}px)
               <input
                 type="range"
                 min="1"
                 max="16"
-                value={brushSize}
-                onChange={(e) => setBrushSize(Number(e.target.value))}
+                value={strokeWidth}
+                onChange={(e) => setStrokeWidth(Number(e.target.value))}
               />
             </label>
+
             <input
               type="text"
-              value={textAnnotation}
-              onChange={(e) => setTextAnnotation(e.target.value)}
-              placeholder="Add label/text..."
-              style={{ maxWidth: 200 }}
+              value={textNotes}
+              onChange={(e) => setTextNotes(e.target.value)}
+              placeholder="Add note label..."
+              style={{ flex: "1 1 160px", minWidth: 140 }}
             />
+
             <button
               type="button"
               className="teacher-secondary-btn"
-              onClick={stampTextOnCanvas}
+              onClick={clearAnnotations}
             >
-              Stamp Text
-            </button>
-            <button
-              type="button"
-              className="teacher-secondary-btn"
-              onClick={initImageCanvas}
-            >
-              Clear Strokes
+              Clear
             </button>
           </div>
         )}
 
         <div
           style={{
-            minHeight: 240,
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
+            position: "relative",
+            flex: 1,
+            minHeight: isFullscreen ? "75vh" : 280,
             overflow: "auto",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(15, 23, 42, 0.45)",
+            borderRadius: 10,
             padding: 12,
-            borderRadius: 12,
-            background: "rgba(0,0,0,0.04)",
           }}
         >
-          {kind === "image" && mode === "annotate" ? (
-            <canvas
-              ref={canvasRef}
-              onMouseDown={startStroke}
-              onMouseMove={moveStroke}
-              onMouseUp={endStroke}
-              onMouseLeave={endStroke}
-              onTouchStart={startStroke}
-              onTouchMove={moveStroke}
-              onTouchEnd={endStroke}
-              style={{
-                maxWidth: "100%",
-                transform: `rotate(${rotation}deg) scale(${zoom})`,
-                touchAction: "none",
-              }}
-            />
-          ) : kind === "image" ? (
-            <img
-              src={activeMediaSrc}
-              alt={file.name || "Attachment"}
-              style={{ maxWidth: "100%", maxHeight: "55vh", ...imageFilterStyle }}
-            />
-          ) : kind === "pdf" ? (
-            <iframe
-              src={file.url}
-              title={file.name || "PDF preview"}
-              style={{
-                width: "100%",
-                height: "52vh",
-                border: "none",
-                transform: `rotate(${rotation}deg)`,
-              }}
-            />
-          ) : kind === "video" ? (
-            <video
-              src={file.url}
-              controls
-              style={{
-                maxWidth: "100%",
-                maxHeight: "52vh",
-                transform: `rotate(${rotation}deg) scale(${zoom})`,
-              }}
-            />
-          ) : kind === "audio" ? (
-            <audio src={file.url} controls style={{ width: "100%" }} />
-          ) : kind === "text" && mode === "edit" ? (
-            <textarea
-              rows={12}
-              value={textContent}
-              onChange={(e) => setTextContent(e.target.value)}
-              style={{ width: "100%", fontFamily: "monospace" }}
-            />
-          ) : (
-            <div style={{ textAlign: "center" }}>
-              <p>
-                <strong>{file.name || "File"}</strong> ({file.type || "All formats supported"})
-              </p>
-              <p className="teacher-muted">
-                Preview is not built in for this file type, but you can add private
-                notes below or download the file directly.
-              </p>
-            </div>
-          )}
-        </div>
+          <div
+            style={{
+              position: "relative",
+              transform: `scale(${zoom}) rotate(${rotation}deg)`,
+              transformOrigin: "center center",
+              transition: drawingRef.current ? "none" : "transform 0.15s ease",
+            }}
+          >
+            {kind === "image" && sourceInfo.src ? (
+              <img
+                src={sourceInfo.src}
+                alt={safeName}
+                style={{
+                  maxWidth: "80vw",
+                  maxHeight: "65vh",
+                  display: "block",
+                  userSelect: "none",
+                }}
+              />
+            ) : kind === "video" && sourceInfo.src ? (
+              <video
+                src={sourceInfo.src}
+                controls
+                style={{ maxWidth: "80vw", maxHeight: "65vh" }}
+              />
+            ) : kind === "audio" && sourceInfo.src ? (
+              <audio src={sourceInfo.src} controls />
+            ) : sourceInfo.src ? (
+              <iframe
+                src={sourceInfo.src}
+                title={safeName}
+                style={{
+                  width: "75vw",
+                  height: "60vh",
+                  border: "none",
+                  background: "#ffffff",
+                }}
+              />
+            ) : (
+              <div>Preview unavailable. Use Download to save this file.</div>
+            )}
 
-        <div style={{ marginTop: 14 }}>
-          <label>
-            My private notes &amp; annotations (only visible to you)
-            <textarea
-              rows={3}
-              value={personalNotes}
-              onChange={(e) => setPersonalNotes(e.target.value)}
-              placeholder="Write your own notes, highlights, or reminders for this file..."
-            />
-          </label>
+            {annotateMode && kind === "image" && (
+              <canvas
+                ref={canvasRef}
+                onMouseDown={startDraw}
+                onMouseMove={moveDraw}
+                onMouseUp={endDraw}
+                onMouseLeave={endDraw}
+                onTouchStart={startDraw}
+                onTouchMove={moveDraw}
+                onTouchEnd={endDraw}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  touchAction: "none",
+                  cursor: "crosshair",
+                }}
+              />
+            )}
+          </div>
         </div>
 
         {statusMsg && (
-          <div className="teacher-toast" role="status" style={{ position: "static", marginTop: 10 }}>
+          <div style={{ fontSize: 13, opacity: 0.9 }} role="status">
             {statusMsg}
           </div>
         )}
