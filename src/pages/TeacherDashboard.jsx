@@ -6,7 +6,6 @@ import {
   subscribeCollection,
   saveSettingsDoc,
   createItem,
-  updateItem,
   deleteItem,
 } from "../lib/cloudDb";
 
@@ -289,8 +288,58 @@ function saveConfigLocal(cfg) {
   } catch {}
 }
 
+function ConfirmActionButton({
+  label = "Remove",
+  confirmLabel = "Confirm?",
+  onConfirm,
+  className = "teacher-danger-btn",
+}) {
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+
+  if (!armed) {
+    return (
+      <button
+        type="button"
+        className={className}
+        onClick={() => setArmed(true)}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+      <button
+        type="button"
+        className={className}
+        onClick={() => {
+          setArmed(false);
+          onConfirm?.();
+        }}
+      >
+        {confirmLabel}
+      </button>
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => setArmed(false)}
+      >
+        Cancel
+      </button>
+    </span>
+  );
+}
+
 export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   const [passcode, setPasscode] = useState("");
+  const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState("");
   const [verifying, setVerifying] = useState(false);
 
@@ -332,14 +381,24 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
 
         <label className="teacher-field">
           <span>Teacher passcode</span>
-          <input
-            type="password"
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-            placeholder="Enter teacher passcode"
-            autoFocus
-            required
-          />
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input
+              type={showPasscode ? "text" : "password"}
+              value={passcode}
+              onChange={(e) => setPasscode(e.target.value)}
+              placeholder="Enter teacher passcode"
+              autoFocus
+              required
+              style={{ flex: 1 }}
+            />
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setShowPasscode((prev) => !prev)}
+            >
+              {showPasscode ? "Hide" : "Show"}
+            </button>
+          </div>
         </label>
 
         {error && (
@@ -410,6 +469,7 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
   const [newSubject, setNewSubject] = useState("");
   const [newPasscode, setNewPasscode] = useState("");
   const [confirmPasscode, setConfirmPasscode] = useState("");
+  const [showNewPasscodes, setShowNewPasscodes] = useState(false);
 
   const [noticeSubject, setNoticeSubject] = useState(
     config.subjects[0] || "General",
@@ -964,13 +1024,11 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
                       </strong>
                       {st.alternateMobile && <small> · {st.alternateMobile}</small>}
                     </div>
-                    <button
-                      type="button"
-                      className="teacher-danger-btn"
-                      onClick={() => handleDeleteStudent(st.roll)}
-                    >
-                      Remove
-                    </button>
+                    <ConfirmActionButton
+                      label="Remove"
+                      confirmLabel="Remove student?"
+                      onConfirm={() => handleDeleteStudent(st.roll)}
+                    />
                   </div>
                 ))}
               </div>
@@ -1030,13 +1088,11 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
                       <strong>{tch.name}</strong> · <span>{tch.subject}</span>
                       {tch.mobile && <small> · {tch.mobile}</small>}
                     </div>
-                    <button
-                      type="button"
-                      className="teacher-danger-btn"
-                      onClick={() => handleDeleteTeacher(tch.id)}
-                    >
-                      Remove
-                    </button>
+                    <ConfirmActionButton
+                      label="Remove"
+                      confirmLabel="Remove teacher?"
+                      onConfirm={() => handleDeleteTeacher(tch.id)}
+                    />
                   </div>
                 ))}
               </div>
@@ -1102,13 +1158,11 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
                           : ""}
                       </small>
                     </div>
-                    <button
-                      type="button"
-                      className="teacher-danger-btn"
-                      onClick={() => handleDeleteHoliday(idx)}
-                    >
-                      Remove
-                    </button>
+                    <ConfirmActionButton
+                      label="Remove"
+                      confirmLabel="Remove holiday?"
+                      onConfirm={() => handleDeleteHoliday(idx)}
+                    />
                   </div>
                 ))}
               </div>
@@ -1130,13 +1184,11 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
                     </small>
                     <p>{item.body}</p>
                   </div>
-                  <button
-                    type="button"
-                    className="teacher-danger-btn"
-                    onClick={() => handleDeleteEntry(item.id)}
-                  >
-                    Delete
-                  </button>
+                  <ConfirmActionButton
+                    label="Delete"
+                    confirmLabel="Delete post?"
+                    onConfirm={() => handleDeleteEntry(item.id)}
+                  />
                 </div>
               ))}
             </div>
@@ -1165,13 +1217,11 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
                   <div>
                     <strong>{m.authorName}</strong>: <span>{m.text}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="teacher-danger-btn"
-                    onClick={() => handleDeleteChatMessage(m.id)}
-                  >
-                    Delete
-                  </button>
+                  <ConfirmActionButton
+                    label="Delete"
+                    confirmLabel="Delete message?"
+                    onConfirm={() => handleDeleteChatMessage(m.id)}
+                  />
                 </div>
               ))}
             </div>
@@ -1200,13 +1250,11 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
                 {(config.subjects || []).map((subj) => (
                   <div className="teacher-row" key={subj}>
                     <span>{subj}</span>
-                    <button
-                      type="button"
-                      className="teacher-danger-btn"
-                      onClick={() => handleRemoveSubject(subj)}
-                    >
-                      Remove
-                    </button>
+                    <ConfirmActionButton
+                      label="Remove"
+                      confirmLabel="Remove subject?"
+                      onConfirm={() => handleRemoveSubject(subj)}
+                    />
                   </div>
                 ))}
               </div>
@@ -1219,17 +1267,27 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
               <h3>Change Teacher Passcode</h3>
               <label className="teacher-field">
                 <span>New passcode</span>
-                <input
-                  type="password"
-                  value={newPasscode}
-                  onChange={(e) => setNewPasscode(e.target.value)}
-                  required
-                />
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input
+                    type={showNewPasscodes ? "text" : "password"}
+                    value={newPasscode}
+                    onChange={(e) => setNewPasscode(e.target.value)}
+                    required
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setShowNewPasscodes((prev) => !prev)}
+                  >
+                    {showNewPasscodes ? "Hide" : "Show"}
+                  </button>
+                </div>
               </label>
               <label className="teacher-field">
                 <span>Confirm new passcode</span>
                 <input
-                  type="password"
+                  type={showNewPasscodes ? "text" : "password"}
                   value={confirmPasscode}
                   onChange={(e) => setConfirmPasscode(e.target.value)}
                   required
