@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { classifyFile, triggerDownload } from "../lib/fileHelpers";
 
-const COLORS = ["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#111827"];
+const COLORS = ["#ef4444", "#2563eb", "#16a34a", "#f59e0b", "#e2e8f0"];
 
 function sanitizeName(name) {
   const clean = String(name || "download")
@@ -70,7 +70,8 @@ export default function FileViewerModal({ file, onClose }) {
   const canvasRef = useRef(null);
 
   const drawingRef = useRef(false);
-  const lastDrawPtRef = useRef(null);
+  const prevPtRef = useRef(null);
+  const midPtRef = useRef(null);
   const pinchRef = useRef(null);
 
   useEffect(() => {
@@ -94,6 +95,8 @@ export default function FileViewerModal({ file, onClose }) {
     setStatusMsg("");
     pinchRef.current = null;
     drawingRef.current = false;
+    prevPtRef.current = null;
+    midPtRef.current = null;
   }, [file]);
 
   useEffect(() => {
@@ -157,7 +160,7 @@ export default function FileViewerModal({ file, onClose }) {
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", syncCanvasResolution);
     };
-  }, [syncCanvasResolution, rotation, isFullscreen]);
+  }, [syncCanvasResolution, rotation, isFullscreen, annotateMode]);
 
   function handleRotateOneWay() {
     setRotation((prev) => (prev + 90) % 360);
@@ -185,7 +188,7 @@ export default function FileViewerModal({ file, onClose }) {
         await document.exitFullscreen();
       }
     } catch {
-      // Keep UI fullscreen mode if native fullscreen is restricted
+      // Keep UI fullscreen state when native fullscreen is restricted
     }
   }
 
@@ -194,15 +197,15 @@ export default function FileViewerModal({ file, onClose }) {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     if (tool === "highlight") {
-      ctx.globalCompositeOperation = "multiply";
+      ctx.globalCompositeOperation = "source-over";
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.34;
-      ctx.lineWidth = Math.max(14, strokeWidth * 3.4) * dpr;
+      ctx.globalAlpha = 0.24;
+      ctx.lineWidth = Math.max(16, strokeWidth * 4) * dpr;
     } else {
       ctx.globalCompositeOperation = "source-over";
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = strokeWidth * dpr;
+      ctx.globalAlpha = 0.96;
+      ctx.lineWidth = Math.max(1, strokeWidth) * dpr;
     }
   }
 
@@ -234,7 +237,8 @@ export default function FileViewerModal({ file, onClose }) {
 
     const pt = getCanvasPoint(e.clientX, e.clientY);
     drawingRef.current = true;
-    lastDrawPtRef.current = pt;
+    prevPtRef.current = pt;
+    midPtRef.current = pt;
 
     ctx.save();
     applyStrokeStyle(ctx);
@@ -251,27 +255,39 @@ export default function FileViewerModal({ file, onClose }) {
 
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!ctx || !lastDrawPtRef.current) return;
+    if (!ctx || !prevPtRef.current || !midPtRef.current) return;
 
     e.preventDefault();
     e.stopPropagation();
 
-    const pt = getCanvasPoint(e.clientX, e.clientY);
+    const currPt = getCanvasPoint(e.clientX, e.clientY);
+    const nextMid = {
+      x: (prevPtRef.current.x + currPt.x) / 2,
+      y: (prevPtRef.current.y + currPt.y) / 2,
+    };
+
     ctx.save();
     applyStrokeStyle(ctx);
     ctx.beginPath();
-    ctx.moveTo(lastDrawPtRef.current.x, lastDrawPtRef.current.y);
-    ctx.lineTo(pt.x, pt.y);
+    ctx.moveTo(midPtRef.current.x, midPtRef.current.y);
+    ctx.quadraticCurveTo(
+      prevPtRef.current.x,
+      prevPtRef.current.y,
+      nextMid.x,
+      nextMid.y,
+    );
     ctx.stroke();
     ctx.restore();
 
-    lastDrawPtRef.current = pt;
+    prevPtRef.current = currPt;
+    midPtRef.current = nextMid;
   }
 
   function handleCanvasPointerUp(e) {
     if (!drawingRef.current) return;
     drawingRef.current = false;
-    lastDrawPtRef.current = null;
+    prevPtRef.current = null;
+    midPtRef.current = null;
     try {
       canvasRef.current?.releasePointerCapture?.(e.pointerId);
     } catch {}
@@ -280,7 +296,8 @@ export default function FileViewerModal({ file, onClose }) {
   function handleStageTouchStart(e) {
     if (e.touches.length === 2) {
       drawingRef.current = false;
-      lastDrawPtRef.current = null;
+      prevPtRef.current = null;
+      midPtRef.current = null;
       const dist = getTouchDistance(e.touches[0], e.touches[1]);
       const center = getTouchCenter(e.touches[0], e.touches[1]);
       pinchRef.current = {
@@ -536,7 +553,7 @@ export default function FileViewerModal({ file, onClose }) {
               alignItems: "center",
               justifyContent: "space-between",
               gap: 8,
-              padding: "10px 14px",
+              padding: "10px 12px",
               background: "#1e293b",
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
@@ -589,26 +606,25 @@ export default function FileViewerModal({ file, onClose }) {
               flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 10,
-              padding: "12px 16px",
+              gap: 8,
+              padding: "10px 12px",
               background: "#1e293b",
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
           >
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, flex: "1 1 180px" }}>
               <div
                 style={{
                   fontWeight: 600,
-                  fontSize: 15,
+                  fontSize: 14,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
-                  maxWidth: 320,
                 }}
               >
                 {safeName}
               </div>
-              <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
                 {kind.toUpperCase()} · {rotation}° · 2-finger pinch (
                 {Math.round(scale * 100)}%)
               </div>
@@ -619,7 +635,7 @@ export default function FileViewerModal({ file, onClose }) {
                 display: "flex",
                 flexWrap: "wrap",
                 alignItems: "center",
-                gap: 8,
+                gap: 6,
               }}
             >
               <button
@@ -668,8 +684,8 @@ export default function FileViewerModal({ file, onClose }) {
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
-              gap: 10,
-              padding: "10px 16px",
+              gap: 8,
+              padding: "10px 12px",
               background: "#172033",
               borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
             }}
@@ -689,7 +705,14 @@ export default function FileViewerModal({ file, onClose }) {
               Highlight
             </button>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                flexShrink: 0,
+              }}
+            >
               {COLORS.map((hex) => (
                 <button
                   key={hex}
@@ -699,12 +722,13 @@ export default function FileViewerModal({ file, onClose }) {
                   style={{
                     width: 24,
                     height: 24,
+                    flexShrink: 0,
                     borderRadius: "50%",
                     backgroundColor: hex,
                     border:
                       color === hex
                         ? "3px solid #ffffff"
-                        : "2px solid rgba(255,255,255,0.25)",
+                        : "2px solid rgba(255,255,255,0.28)",
                     cursor: "pointer",
                   }}
                 />
@@ -718,6 +742,7 @@ export default function FileViewerModal({ file, onClose }) {
                 gap: 6,
                 fontSize: 12,
                 color: "#cbd5e1",
+                flexShrink: 0,
               }}
             >
               Adjust ({strokeWidth}px)
@@ -727,7 +752,7 @@ export default function FileViewerModal({ file, onClose }) {
                 max="16"
                 value={strokeWidth}
                 onChange={(e) => setStrokeWidth(Number(e.target.value))}
-                style={{ width: 88, accentColor: "#38bdf8" }}
+                style={{ width: 84, accentColor: "#38bdf8" }}
               />
             </label>
 
@@ -737,8 +762,8 @@ export default function FileViewerModal({ file, onClose }) {
               onChange={(e) => setTextNote(e.target.value)}
               placeholder="Note text..."
               style={{
-                flex: "1 1 140px",
-                minWidth: 120,
+                flex: "1 1 130px",
+                minWidth: 110,
                 padding: "6px 10px",
                 borderRadius: 8,
                 border: "1px solid rgba(148, 163, 184, 0.3)",
@@ -771,7 +796,7 @@ export default function FileViewerModal({ file, onClose }) {
             alignItems: "center",
             justifyContent: "center",
             background: "#020617",
-            padding: 16,
+            padding: 12,
             touchAction: annotateMode && kind === "image" ? "none" : "pan-y",
           }}
         >
@@ -797,7 +822,7 @@ export default function FileViewerModal({ file, onClose }) {
                 onLoad={syncCanvasResolution}
                 draggable={false}
                 style={{
-                  maxWidth: "82vw",
+                  maxWidth: "84vw",
                   maxHeight: isFullscreen ? "78vh" : "62vh",
                   width: "auto",
                   height: "auto",
@@ -812,7 +837,7 @@ export default function FileViewerModal({ file, onClose }) {
                 src={sourceInfo.src}
                 controls
                 style={{
-                  maxWidth: "82vw",
+                  maxWidth: "84vw",
                   maxHeight: isFullscreen ? "78vh" : "62vh",
                   borderRadius: 8,
                 }}
@@ -824,7 +849,7 @@ export default function FileViewerModal({ file, onClose }) {
                 src={sourceInfo.src}
                 title={safeName}
                 style={{
-                  width: "76vw",
+                  width: "78vw",
                   height: isFullscreen ? "76vh" : "58vh",
                   border: "none",
                   borderRadius: 8,
@@ -862,7 +887,7 @@ export default function FileViewerModal({ file, onClose }) {
           <div
             role="status"
             style={{
-              padding: "8px 16px",
+              padding: "8px 14px",
               fontSize: 12,
               color: "#bae6fd",
               background: "#0b1324",
@@ -879,7 +904,8 @@ export default function FileViewerModal({ file, onClose }) {
 
 function pillBtnStyle(active) {
   return {
-    padding: "7px 12px",
+    padding: "6px 11px",
+    flexShrink: 0,
     borderRadius: 999,
     border: active
       ? "1px solid #38bdf8"
@@ -893,7 +919,8 @@ function pillBtnStyle(active) {
 }
 
 const primaryBtnStyle = {
-  padding: "7px 14px",
+  padding: "6px 13px",
+  flexShrink: 0,
   borderRadius: 999,
   border: "none",
   background: "#22c55e",
@@ -904,7 +931,8 @@ const primaryBtnStyle = {
 };
 
 const dangerBtnStyle = {
-  padding: "7px 12px",
+  padding: "6px 11px",
+  flexShrink: 0,
   borderRadius: 999,
   border: "1px solid rgba(248, 113, 113, 0.4)",
   background: "rgba(127, 29, 29, 0.45)",
