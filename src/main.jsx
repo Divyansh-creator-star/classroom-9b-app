@@ -7,6 +7,7 @@ import { useAppUpdate } from "./hooks/useAppUpdate";
 import TeacherDashboard, {
   computeTurnInfo,
   isTeacherUnlocked,
+  lockTeacherAccess,
   TeacherPasswordGate,
 } from "./pages/TeacherDashboard";
 import {
@@ -3416,8 +3417,46 @@ function RootApp() {
     initialTeacher ? isTeacherUnlocked() : false,
   );
 
+  function lockAndExitToStudentBoard() {
+    lockTeacherAccess();
+    setUnlocked(false);
+    setTeacherMode(false);
+  }
+
+  useEffect(() => {
+    function handleAutoLock() {
+      lockTeacherAccess();
+      setUnlocked(false);
+      setTeacherMode(false);
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        handleAutoLock();
+      }
+    }
+
+    window.addEventListener("pagehide", handleAutoLock);
+    window.addEventListener("beforeunload", handleAutoLock);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("pagehide", handleAutoLock);
+      window.removeEventListener("beforeunload", handleAutoLock);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!teacherMode || !unlocked) return;
+    return () => {
+      lockTeacherAccess();
+    };
+  }, [teacherMode, unlocked]);
+
   function openTeacherMode() {
-    setUnlocked(isTeacherUnlocked());
+    const hasUnlock = isTeacherUnlocked();
+    setUnlocked(hasUnlock);
     setTeacherMode(true);
   }
 
@@ -3426,20 +3465,12 @@ function RootApp() {
       return (
         <TeacherPasswordGate
           onUnlocked={() => setUnlocked(true)}
-          onCancel={() => setTeacherMode(false)}
+          onCancel={lockAndExitToStudentBoard}
         />
       );
     }
 
-    return (
-      <TeacherDashboard
-        onOpenStudentBoard={() => setTeacherMode(false)}
-        onLockTeacherMode={() => {
-          setUnlocked(false);
-          setTeacherMode(false);
-        }}
-      />
-    );
+    return <TeacherDashboard onOpenStudentBoard={lockAndExitToStudentBoard} />;
   }
 
   return <App onOpenTeacherMode={openTeacherMode} />;
