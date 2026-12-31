@@ -562,6 +562,40 @@ function Icon({ name, size = 19 }) {
   return icons[name] || null;
 }
 
+function NoUpdatePopup({ onClose }) {
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="profile-modal" role="dialog" aria-modal="true">
+        <button
+          type="button"
+          className="modal-close"
+          onClick={onClose}
+          aria-label="Close popup"
+        >
+          <Icon name="close" />
+        </button>
+
+        <span className="eyebrow">APP UPDATE CHECK</span>
+        <h2 className="rgb-text">No update available.</h2>
+        <p>You are already running the latest version of the app.</p>
+
+        <button
+          type="button"
+          className="primary-button modal-submit rgb-pill"
+          onClick={onClose}
+        >
+          OK
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ProfileAvatar({ profile, className = "" }) {
   const validPhoto = isValidPhotoUrl(profile?.photo) ? profile.photo : "";
 
@@ -1071,7 +1105,7 @@ function ProfileModal({
         {updateState && (
           <button
             type="button"
-            className="teacher-secondary-btn modal-submit"
+            className="primary-button rgb-pill modal-submit"
             disabled={updateState.checking || updateState.updating}
             onClick={updateState.onUpdateApp}
           >
@@ -1864,6 +1898,7 @@ function App({ onOpenTeacherMode }) {
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
   const [toast, setToast] = useState("");
+  const [noUpdatePopup, setNoUpdatePopup] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const {
@@ -1889,6 +1924,8 @@ function App({ onOpenTeacherMode }) {
     const foundNew = await checkForUpdate();
     if (foundNew) {
       await performUpdate();
+    } else {
+      setNoUpdatePopup(true);
     }
   }
 
@@ -2237,6 +2274,10 @@ function App({ onOpenTeacherMode }) {
           onSwitchToTeacher={onOpenTeacherMode}
         />
 
+        {noUpdatePopup && (
+          <NoUpdatePopup onClose={() => setNoUpdatePopup(false)} />
+        )}
+
         {toast && (
           <div className="toast rgb-border" role="status">
             <Icon name="check" size={17} />
@@ -2324,9 +2365,7 @@ function App({ onOpenTeacherMode }) {
 
             <button
               type="button"
-              className={
-                updateAvailable ? "primary-button rgb-pill" : "text-button"
-              }
+              className="primary-button rgb-pill"
               disabled={checkingUpdate || applyingUpdate}
               onClick={handleUpdateApp}
             >
@@ -2498,9 +2537,7 @@ function App({ onOpenTeacherMode }) {
 
           <button
             type="button"
-            className={
-              updateAvailable ? "primary-button rgb-pill" : "nav-item"
-            }
+            className="primary-button rgb-pill"
             disabled={checkingUpdate || applyingUpdate}
             onClick={handleUpdateApp}
           >
@@ -3181,6 +3218,10 @@ function App({ onOpenTeacherMode }) {
             setShowProfile(false);
           }}
         />
+      )}
+
+      {noUpdatePopup && (
+        <NoUpdatePopup onClose={() => setNoUpdatePopup(false)} />
       )}
 
       {toast && (
