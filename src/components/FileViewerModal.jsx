@@ -133,7 +133,6 @@ export default function FileViewerModal({ file, onClose }) {
 
     if (canvas.width === targetW && canvas.height === targetH) return;
 
-    // Preserve existing strokes when resizing
     const snapshot = document.createElement("canvas");
     snapshot.width = canvas.width || 1;
     snapshot.height = canvas.height || 1;
@@ -380,7 +379,12 @@ export default function FileViewerModal({ file, onClose }) {
       const boxH = fontSize + pad * 1.6;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-      ctx.fillRect(pad, exportCanvas.height - boxH - pad, exportCanvas.width - pad * 2, boxH);
+      ctx.fillRect(
+        pad,
+        exportCanvas.height - boxH - pad,
+        exportCanvas.width - pad * 2,
+        boxH,
+      );
       ctx.fillStyle = "#f8fafc";
       ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
       ctx.textBaseline = "middle";
@@ -512,7 +516,9 @@ export default function FileViewerModal({ file, onClose }) {
         style={{
           background: "#0f172a",
           color: "#f8fafc",
-          border: isFullscreen ? "none" : "1px solid rgba(148, 163, 184, 0.22)",
+          border: isFullscreen
+            ? "none"
+            : "1px solid rgba(148, 163, 184, 0.22)",
           borderRadius: isFullscreen ? 0 : 16,
           width: isFullscreen ? "100vw" : "min(960px, 96vw)",
           height: isFullscreen ? "100vh" : "min(90vh, 820px)",
@@ -535,7 +541,14 @@ export default function FileViewerModal({ file, onClose }) {
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
           >
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
               <button
                 type="button"
                 onClick={handleRotateOneWay}
@@ -596,11 +609,19 @@ export default function FileViewerModal({ file, onClose }) {
                 {safeName}
               </div>
               <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
-                {kind.toUpperCase()} · {rotation}° · 2-finger pinch ({Math.round(scale * 100)}%)
+                {kind.toUpperCase()} · {rotation}° · 2-finger pinch (
+                {Math.round(scale * 100)}%)
               </div>
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
               <button
                 type="button"
                 onClick={handleRotateOneWay}
@@ -763,7 +784,10 @@ export default function FileViewerModal({ file, onClose }) {
               justifyContent: "center",
               transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale}) rotate(${rotation}deg)`,
               transformOrigin: "center center",
-              transition: pinchRef.current || drawingRef.current ? "none" : "transform 0.16s ease",
+              transition:
+                pinchRef.current || drawingRef.current
+                  ? "none"
+                  : "transform 0.16s ease",
             }}
           >
             {kind === "image" && sourceInfo.src ? (
@@ -866,10 +890,6 @@ function pillBtnStyle(active) {
     fontWeight: 600,
     cursor: "pointer",
   };
-}
-
-function primaryBtnStyle() {
-  return {};
 }
 
 const primaryBtnStyle = {
