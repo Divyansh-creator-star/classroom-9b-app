@@ -54,6 +54,7 @@ function EntryCard({
   const initials = (entry.name || "Student")
     .split(" ")
     .map((part) => part[0])
+    .filter(Boolean)
     .join("")
     .slice(0, 2)
     .toUpperCase();
@@ -302,8 +303,14 @@ export function StudentBoard({ onOpenTeacherMode }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const workEntries = entries.filter((entry) => entry.type === "work");
-  const doubtEntries = entries.filter((entry) => entry.type === "doubt");
+  const workEntries = useMemo(
+    () => entries.filter((entry) => entry.type === "work"),
+    [entries],
+  );
+  const doubtEntries = useMemo(
+    () => entries.filter((entry) => entry.type === "doubt"),
+    [entries],
+  );
 
   const visibleEntries = useMemo(() => {
     return entries.filter((entry) => {
@@ -327,10 +334,7 @@ export function StudentBoard({ onOpenTeacherMode }) {
       const withReactions = { ...entry, reactions: entry.reactions || {} };
       await saveEntry(withReactions);
 
-      setEntries((current) =>
-        [withReactions, ...current].sort((a, b) => b.time - a.time),
-      );
-
+      setEntries((current) => [withReactions, ...current]);
       setShowComposer(false);
 
       setToast(
