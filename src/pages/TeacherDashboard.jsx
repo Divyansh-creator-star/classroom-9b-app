@@ -6,6 +6,7 @@ import {
   subscribeCollection,
   saveSettingsDoc,
   createItem,
+  updateItem,
   deleteItem,
 } from "../lib/cloudDb";
 
@@ -244,15 +245,6 @@ function normalizeConfig(saved) {
         .filter((st) => st.roll >= 1 && st.name.length > 0)
     : [];
 
-  const passHash =
-    typeof saved?.teacherPasscodeHash === "string" &&
-    saved.teacherPasscodeHash.trim()
-      ? saved.teacherPasscodeHash.trim()
-      : typeof saved?.teacherPasscode === "string" &&
-          saved.teacherPasscode.trim()
-        ? saved.teacherPasscode.trim()
-        : "";
-
   return {
     className: cleanClass,
     sectionName: rawSection,
@@ -264,7 +256,12 @@ function normalizeConfig(saved) {
       : DEFAULT_HOLIDAYS,
     students: cleanStudents,
     teachers: Array.isArray(saved?.teachers) ? saved.teachers : [],
-    teacherPasscodeHash: passHash,
+    teacherPasscodeHash:
+      typeof saved?.teacherPasscodeHash === "string"
+        ? saved.teacherPasscodeHash
+        : typeof saved?.teacherPasscode === "string"
+          ? saved.teacherPasscode
+          : "",
   };
 }
 
@@ -343,48 +340,8 @@ function ConfirmActionButton({
 
 export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   const [passcode, setPasscode] = useState("");
-  const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState("");
-  const [syncError, setSyncError] = useState("");
   const [verifying, setVerifying] = useState(false);
-  const [hasStoredPasscode, setHasStoredPasscode] = useState(() => {
-    const initial = loadConfig();
-    return Boolean(initial.teacherPasscodeHash);
-  });
-
-  useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, "settings", "class9b"),
-      (snap) => {
-        setSyncError("");
-        if (!snap.exists()) {
-          setHasStoredPasscode(Boolean(loadConfig().teacherPasscodeHash));
-          return;
-        }
-        const current = loadConfig();
-        const incoming = snap.data() || {};
-        const merged = normalizeConfig({
-          ...current,
-          ...incoming,
-          teacherPasscodeHash:
-            (typeof incoming.teacherPasscodeHash === "string" &&
-            incoming.teacherPasscodeHash.trim()) ||
-            (typeof incoming.teacherPasscode === "string" &&
-            incoming.teacherPasscode.trim()) ||
-            current.teacherPasscodeHash ||
-            "",
-        });
-        saveConfigLocal(merged);
-        setHasStoredPasscode(Boolean(merged.teacherPasscodeHash));
-      },
-      (err) => {
-        setSyncError(
-          err?.message || "Could not read settings/class9b from Firebase.",
-        );
-      },
-    );
-    return () => unsub?.();
-  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -395,12 +352,9 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
     try {
       const cfg = loadConfig();
       const storedHash = cfg.teacherPasscodeHash || "";
-
       if (!storedHash) {
         setError(
-          syncError
-            ? `Firebase sync error: ${syncError}`
-            : "No teacher passcode found in Firebase settings yet. Set one in Teacher Dashboard.",
+          "No teacher passcode has been set yet. Set teacherPasscode in Firebase settings/class9b or in Teacher Dashboard.",
         );
         return;
       }
@@ -419,51 +373,33 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   }
 
   return (
-    <div className="modal-backdrop teacher-gate-backdrop">
-      <form
-        className="profile-modal teacher-gate-modal rgb-border"
-        onSubmit={handleSubmit}
-      >
+    <div className="teacher-gate-wrap">
+      <form className="teacher-gate-card rgb-border" onSubmit={handleSubmit}>
         <span className="eyebrow">TEACHER ACCESS</span>
         <h2 className="rgb-text">Unlock Teacher Dashboard</h2>
-        <p>
-          {syncError
-            ? `Firebase issue: ${syncError}`
-            : hasStoredPasscode
-              ? "Enter your teacher passcode to manage the class."
-              : "Checking Firebase settings for a teacher passcode..."}
-        </p>
+        <p>Enter your teacher passcode to manage the class.</p>
 
-        <label className="form-label">
-          Teacher passcode
-          <div className="passcode-input-row">
-            <input
-              type={showPasscode ? "text" : "password"}
-              value={passcode}
-              onChange={(e) => setPasscode(e.target.value)}
-              placeholder="Enter teacher passcode"
-              autoFocus
-              required
-            />
-            <button
-              type="button"
-              className="text-button passcode-toggle-btn"
-              onClick={() => setShowPasscode((prev) => !prev)}
-            >
-              {showPasscode ? "Hide" : "Show"}
-            </button>
-          </div>
+        <label className="teacher-field">
+          <span>Teacher passcode</span>
+          <input
+            type="password"
+            value={passcode}
+            onChange={(e) => setPasscode(e.target.value)}
+            placeholder="Enter teacher passcode"
+            autoFocus
+            required
+          />
         </label>
 
         {error && (
-          <div className="form-error" role="alert">
+          <div className="teacher-error" role="alert">
             {error}
           </div>
         )}
 
         <button
           type="submit"
-          className="primary-button modal-submit rgb-pill"
+          className="primary-button rgb-pill teacher-submit"
           disabled={verifying}
         >
           {verifying ? "Verifying..." : "Unlock dashboard"}
@@ -472,7 +408,7 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         {onCancel && (
           <button
             type="button"
-            className="teacher-secondary-btn modal-submit"
+            className="teacher-secondary-btn"
             onClick={() => {
               lockTeacherAccess();
               onCancel();
@@ -523,7 +459,6 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
   const [newSubject, setNewSubject] = useState("");
   const [newPasscode, setNewPasscode] = useState("");
   const [confirmPasscode, setConfirmPasscode] = useState("");
-  const [showNewPasscodes, setShowNewPasscodes] = useState(false);
 
   const [noticeSubject, setNoticeSubject] = useState(
     config.subjects[0] || "General",
@@ -543,28 +478,14 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
       doc(db, "settings", "class9b"),
       (snap) => {
         if (!snap.exists()) return;
-        const current = loadConfig();
-        const incoming = snap.data() || {};
-        const merged = normalizeConfig({
-          ...current,
-          ...incoming,
-          teacherPasscodeHash:
-            (typeof incoming.teacherPasscodeHash === "string" &&
-            incoming.teacherPasscodeHash.trim()) ||
-            (typeof incoming.teacherPasscode === "string" &&
-            incoming.teacherPasscode.trim()) ||
-            current.teacherPasscodeHash ||
-            "",
-        });
+        const merged = normalizeConfig({ ...loadConfig(), ...snap.data() });
         saveConfigLocal(merged);
         setConfig(merged);
         setClassNameInput(merged.className);
         setSectionNameInput(merged.sectionName);
         setTotalStudentsInput(String(merged.totalStudents));
       },
-      (err) => {
-        setStatusMsg(err?.message || "Could not sync settings with Firebase.");
-      },
+      () => {},
     );
 
     const unsubEntries = subscribeCollection(
@@ -607,8 +528,8 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
       setConfig(normalized);
       await saveSettingsDoc(normalized, "class9b");
       notify("Saved changes to cloud.");
-    } catch (err) {
-      notify(err?.message || "Saved locally, check connection for cloud sync.");
+    } catch {
+      notify("Saved locally, check connection for cloud sync.");
     } finally {
       setSaving(false);
     }
@@ -1335,26 +1256,17 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
               <h3>Change Teacher Passcode</h3>
               <label className="teacher-field">
                 <span>New passcode</span>
-                <div className="passcode-input-row">
-                  <input
-                    type={showNewPasscodes ? "text" : "password"}
-                    value={newPasscode}
-                    onChange={(e) => setNewPasscode(e.target.value)}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="text-button passcode-toggle-btn"
-                    onClick={() => setShowNewPasscodes((prev) => !prev)}
-                  >
-                    {showNewPasscodes ? "Hide" : "Show"}
-                  </button>
-                </div>
+                <input
+                  type="password"
+                  value={newPasscode}
+                  onChange={(e) => setNewPasscode(e.target.value)}
+                  required
+                />
               </label>
               <label className="teacher-field">
                 <span>Confirm new passcode</span>
                 <input
-                  type={showNewPasscodes ? "text" : "password"}
+                  type="password"
                   value={confirmPasscode}
                   onChange={(e) => setConfirmPasscode(e.target.value)}
                   required
