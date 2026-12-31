@@ -308,6 +308,30 @@ function relativeTime(ts) {
   return `${days}d ago`;
 }
 
+function NoUpdatePopup({ onClose }) {
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="profile-modal" role="dialog" aria-modal="true">
+        <span className="eyebrow">APP UPDATE CHECK</span>
+        <h2 className="rgb-text">No update available.</h2>
+        <p>You are already running the latest version of the app.</p>
+        <button
+          type="button"
+          className="primary-button modal-submit rgb-pill"
+          onClick={onClose}
+        >
+          OK
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
@@ -412,6 +436,7 @@ export default function TeacherDashboard({
   const [entries, setEntries] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [toast, setToast] = useState("");
+  const [noUpdatePopup, setNoUpdatePopup] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const {
@@ -496,7 +521,7 @@ export default function TeacherDashboard({
     if (foundNew) {
       await performUpdate();
     } else {
-      setToast("App is already up to date with GitHub.");
+      setNoUpdatePopup(true);
     }
   }
 
@@ -1030,9 +1055,7 @@ export default function TeacherDashboard({
           </span>
           <button
             type="button"
-            className={
-              updateAvailable ? "teacher-primary-btn rgb-pill" : "teacher-secondary-btn"
-            }
+            className="teacher-primary-btn rgb-pill"
             disabled={checkingUpdate || applyingUpdate}
             onClick={handleTeacherUpdateApp}
           >
@@ -1857,6 +1880,10 @@ export default function TeacherDashboard({
             </button>
           </form>
         </div>
+      )}
+
+      {noUpdatePopup && (
+        <NoUpdatePopup onClose={() => setNoUpdatePopup(false)} />
       )}
 
       {toast && (
