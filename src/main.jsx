@@ -17,6 +17,8 @@ import {
   updateItem,
 } from "./lib/cloudDb";
 import { uploadToCloudinary } from "./lib/cloudinary";
+import FileViewerModal from "./components/FileViewerModal";
+import { classifyFile, loadLocalFileState } from "./lib/fileHelpers";
 import spectrumDLogo from "./assets/logo-spectrumd.jpg";
 import "./style.css";
 import "./teacher.css";
@@ -257,14 +259,9 @@ function persistStudentSession(sessionData, keepSignedIn) {
   } catch {}
 }
 
-function validateMediaFiles(files = []) {
+function validateUploadFiles(files = []) {
   let totalBytes = 0;
   for (const file of files) {
-    const isMedia =
-      file?.type?.startsWith("image/") || file?.type?.startsWith("video/");
-    if (!isMedia) {
-      return "Only image and video files are supported.";
-    }
     const size = Number(file?.size || 0);
     if (size <= 0) {
       return `File "${sanitizeText(file?.name, 60)}" appears to be empty.`;
@@ -280,16 +277,24 @@ function validateMediaFiles(files = []) {
   return "";
 }
 
+function resolveResourceType(file) {
+  if (file?.resourceType) return file.resourceType;
+  const kind = classifyFile(file);
+  if (kind === "image") return "image";
+  if (kind === "video") return "video";
+  return "raw";
+}
+
 async function prepareFilesForCloud(rawFiles = []) {
   const uploaded = [];
   for (const f of rawFiles) {
     if (f?.url && typeof f.url === "string" && f.url.startsWith("https://")) {
       uploaded.push({
         name: sanitizeText(f.name, 120),
-        type: sanitizeText(f.type, 80),
+        type: sanitizeText(f.type, 80) || "application/octet-stream",
         url: f.url,
         publicId: sanitizeText(f.publicId, 160),
-        resourceType: f.resourceType === "video" ? "video" : "image",
+        resourceType: resolveResourceType(f),
       });
       continue;
     }
@@ -298,10 +303,13 @@ async function prepareFilesForCloud(rawFiles = []) {
     const res = await uploadToCloudinary(blobOrFile);
     uploaded.push({
       name: sanitizeText(f.name || blobOrFile.name || "attachment", 120),
-      type: sanitizeText(f.type || blobOrFile.type || "", 80),
+      type: sanitizeText(
+        f.type || blobOrFile.type || "application/octet-stream",
+        80,
+      ),
       url: res.url,
       publicId: sanitizeText(res.publicId, 160),
-      resourceType: res.resourceType === "video" ? "video" : "image",
+      resourceType: res.resourceType || resolveResourceType(blobOrFile),
     });
   }
   return uploaded;
@@ -613,38 +621,93 @@ function ProfileAvatar({ profile, className = "" }) {
   );
 }
 
-function AttachmentPreview({ file }) {
+function AttachmentPreview({ file, onOpenFile }) {
   const [url, setUrl] = useState("");
+  const kind = classifyFile(file);
+  const localState = loadLocalFileState(file);
+  const hasLocalEdit = Boolean(
+    localState?.editedImageDataUrl ||
+      localState?.personalNotes ||
+      localState?.textContent ||
+      localState?.rotation,
+  );
 
   useEffect(() => {
-    if (file?.url && file.url.startsWith("https://")) {
+    if (file?.url && typeof file.url === "string" && file.url.startsWith("https://")) {
       setUrl(file.url);
       return;
     }
-    if (!file?.blob) return;
+    if (!file?.blob) {
+      setUrl("");
+      return;
+    }
     const objectUrl = URL.createObjectURL(file.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
-  if (!url) return null;
-  const safeName = sanitizeText(file.name, 120) || "attachment";
-  const isVideo =
-    file.resourceType === "video" || file.type?.startsWith("video/");
+  const safeName = sanitizeText(file?.name, 120) || "attachment";
+  const effectiveFile = {
+    ...file,
+    name: safeName,
+    url: file?.url || url,
+  };
 
   return (
     <div className="attachment">
-      {isVideo ? (
+      {kind === "video" && url ? (
         <video src={url} controls preload="metadata" aria-label={safeName} />
+      ) : kind === "image" && url ? (
+        <img
+          src={localState?.editedImageDataUrl || url}
+          alt={safeName}
+          style={{ cursor: onOpenFile ? "pointer" : "default" }}
+          onClick={() => onOpenFile?.(effectiveFile)}
+        />
       ) : (
-        <img src={url} alt={safeName} />
+        <div
+          style={{
+            padding: "10px 12px",
+            borderRadius: 8,
+            border: "1px solid currentColor",
+            fontSize: 12,
+          }}
+        >
+          <strong>[{kind.toUpperCase()}]</strong> {safeName}
+        </div>
       )}
-      <span>{safeName}</span>
+
+      <span>
+        {safeName}
+        {hasLocalEdit ? " · Edited locally" : ""}
+      </span>
+
+      {onOpenFile && (
+        <button
+          type="button"
+          className="reply-button"
+          style={{ marginTop: 6 }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenFile(effectiveFile);
+          }}
+        >
+          Open / Rotate / Edit / Annotate
+        </button>
+      )}
     </div>
   );
 }
 
-function EntryCard({ entry, profile, classLabel, onReply, onCopy }) {
+function EntryCard({
+  entry,
+  profile,
+  classLabel,
+  viewerTick,
+  onOpenFile,
+  onReply,
+  onCopy,
+}) {
   const [replying, setReplying] = useState(false);
   const [replyText, setReplyText] = useState("");
 
@@ -707,10 +770,11 @@ function EntryCard({ entry, profile, classLabel, onReply, onCopy }) {
           <p>{sanitizeText(entry.body, 2000)}</p>
 
           {entry.files?.length > 0 && (
-            <div className="attachment-grid">
+            <div className="attachment-grid" data-viewer-sync={viewerTick}>
               {entry.files.map((file, index) => (
                 <AttachmentPreview
                   file={file}
+                  onOpenFile={onOpenFile}
                   key={`${safeKey(file?.name)}-${index}`}
                 />
               ))}
@@ -1440,7 +1504,14 @@ function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
   );
 }
 
-function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
+function GroupChatPanel({
+  messages,
+  profile,
+  classLabel,
+  viewerTick,
+  onOpenFile,
+  onSendMessage,
+}) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
@@ -1454,12 +1525,12 @@ function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
       return setError("Sign in to your student profile first to send messages.");
     }
     const cleanText = sanitizeText(text, 1000).trim();
-    const mediaErr = validateMediaFiles(files);
-    if (mediaErr) {
-      return setError(mediaErr);
+    const fileErr = validateUploadFiles(files);
+    if (fileErr) {
+      return setError(fileErr);
     }
     if (!cleanText && files.length === 0) {
-      return setError("Type a message or attach a photo/video.");
+      return setError("Type a message or attach a file.");
     }
     setError("");
     setSending(true);
@@ -1473,7 +1544,7 @@ function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
         text: cleanText,
         files: files.map((f) => ({
           name: sanitizeText(f.name, 120),
-          type: f.type,
+          type: f.type || "application/octet-stream",
           size: f.size,
           blob: f,
         })),
@@ -1505,20 +1576,19 @@ function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
             ref={fileRef}
             className="hidden-file-input"
             type="file"
-            accept="image/*,video/*"
+            accept="*/*"
             multiple
             onChange={(e) => {
               const selected = [...(e.target.files || [])];
-              const mediaErr = validateMediaFiles(selected);
-              if (mediaErr) {
-                setError(mediaErr);
+              const fileErr = validateUploadFiles(selected);
+              if (fileErr) {
+                setError(fileErr);
               } else {
                 setError("");
               }
               const valid = selected.filter(
                 (f) =>
-                  (f.type.startsWith("image/") ||
-                    f.type.startsWith("video/")) &&
+                  Number(f.size || 0) > 0 &&
                   Number(f.size || 0) <= MAX_SINGLE_FILE_BYTES,
               );
               setFiles((prev) => [...prev, ...valid].slice(0, 5));
@@ -1528,7 +1598,7 @@ function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
 
           <div className="attachment-picker">
             <button type="button" onClick={() => fileRef.current?.click()}>
-              <Icon name="image" size={18} /> Attach photo or video
+              <Icon name="image" size={18} /> Attach any file
             </button>
             <span>{files.length} file(s) attached (max 5 · 10 MB each)</span>
           </div>
@@ -1598,10 +1668,11 @@ function GroupChatPanel({ messages, profile, classLabel, onSendMessage }) {
                   </div>
                   {msg.text && <p>{sanitizeText(msg.text, 1000)}</p>}
                   {msg.files?.length > 0 && (
-                    <div className="attachment-grid">
+                    <div className="attachment-grid" data-viewer-sync={viewerTick}>
                       {msg.files.map((file, i) => (
                         <AttachmentPreview
                           file={file}
+                          onOpenFile={onOpenFile}
                           key={`${safeKey(file?.name)}-${i}`}
                         />
                       ))}
@@ -1659,9 +1730,9 @@ function Composer({
       );
     }
 
-    const mediaErr = validateMediaFiles(files);
-    if (mediaErr) {
-      return setError(mediaErr);
+    const fileErr = validateUploadFiles(files);
+    if (fileErr) {
+      return setError(fileErr);
     }
 
     const validSubject = effectiveSubjects.includes(subject)
@@ -1682,7 +1753,7 @@ function Composer({
         time: Date.now(),
         files: files.map((file) => ({
           name: sanitizeText(file.name, 120),
-          type: file.type,
+          type: file.type || "application/octet-stream",
           size: file.size,
           blob: file,
         })),
@@ -1778,20 +1849,19 @@ function Composer({
           ref={inputRef}
           className="hidden-file-input"
           type="file"
-          accept="image/*,video/*"
+          accept="*/*"
           multiple
           onChange={(e) => {
             const selected = [...(e.target.files || [])];
-            const mediaErr = validateMediaFiles(selected);
-            if (mediaErr) {
-              setError(mediaErr);
+            const fileErr = validateUploadFiles(selected);
+            if (fileErr) {
+              setError(fileErr);
             } else {
               setError("");
             }
             const valid = selected.filter(
               (file) =>
-                (file.type.startsWith("image/") ||
-                  file.type.startsWith("video/")) &&
+                Number(file.size || 0) > 0 &&
                 Number(file.size || 0) <= MAX_SINGLE_FILE_BYTES,
             );
             setFiles((current) => [...current, ...valid].slice(0, 5));
@@ -1801,7 +1871,7 @@ function Composer({
 
         <div className="attachment-picker">
           <button type="button" onClick={() => inputRef.current?.click()}>
-            <Icon name="image" size={18} /> Add photo or video
+            <Icon name="image" size={18} /> Add any file format
           </button>
           <span>Up to 5 files · 10 MB each · 35 MB total</span>
         </div>
@@ -1811,7 +1881,7 @@ function Composer({
             {files.map((file, index) => (
               <span key={`${safeKey(file.name)}-${index}`}>
                 <Icon
-                  name={file.type.startsWith("video/") ? "video" : "image"}
+                  name={file.type?.startsWith("video/") ? "video" : "image"}
                   size={14}
                 />
                 {sanitizeText(file.name, 60)}
@@ -1897,6 +1967,8 @@ function App({ onOpenTeacherMode }) {
   const [query, setQuery] = useState("");
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
+  const [activeFile, setActiveFile] = useState(null);
+  const [viewerTick, setViewerTick] = useState(0);
   const [toast, setToast] = useState("");
   const [noUpdatePopup, setNoUpdatePopup] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -2161,9 +2233,9 @@ function App({ onOpenTeacherMode }) {
 
   async function addEntry(entry) {
     if (!isSignedIn) return;
-    const mediaErr = validateMediaFiles(entry.files);
-    if (mediaErr) {
-      setToast(mediaErr);
+    const fileErr = validateUploadFiles(entry.files);
+    if (fileErr) {
+      setToast(fileErr);
       return;
     }
     try {
@@ -2194,9 +2266,9 @@ function App({ onOpenTeacherMode }) {
 
   async function handleSendChat(msg) {
     if (!isSignedIn) return;
-    const mediaErr = validateMediaFiles(msg.files);
-    if (mediaErr) {
-      setToast(mediaErr);
+    const fileErr = validateUploadFiles(msg.files);
+    if (fileErr) {
+      setToast(fileErr);
       return;
     }
     try {
@@ -2712,7 +2784,7 @@ function App({ onOpenTeacherMode }) {
                     Group chat<span className="wave">.</span>
                   </h1>
                   <p>
-                    Discuss topics, share photos or videos, and collaborate with{" "}
+                    Discuss topics, share files, and collaborate with{" "}
                     {classLabel}.
                   </p>
                 </div>
@@ -2722,6 +2794,8 @@ function App({ onOpenTeacherMode }) {
                 messages={chatMessages}
                 profile={profile}
                 classLabel={classLabel}
+                viewerTick={viewerTick}
+                onOpenFile={(file) => setActiveFile(file)}
                 onSendMessage={handleSendChat}
               />
             </>
@@ -2987,6 +3061,8 @@ function App({ onOpenTeacherMode }) {
                           entry={entry}
                           profile={profile}
                           classLabel={classLabel}
+                          viewerTick={viewerTick}
+                          onOpenFile={(file) => setActiveFile(file)}
                           onCopy={() => setToast("Copied post details!")}
                           onReply={async (reply) => {
                             try {
@@ -3172,6 +3248,16 @@ function App({ onOpenTeacherMode }) {
           subjects={subjects}
           onClose={() => setShowComposer(false)}
           onSave={addEntry}
+        />
+      )}
+
+      {activeFile && (
+        <FileViewerModal
+          file={activeFile}
+          onClose={() => {
+            setActiveFile(null);
+            setViewerTick((t) => t + 1);
+          }}
         />
       )}
 
