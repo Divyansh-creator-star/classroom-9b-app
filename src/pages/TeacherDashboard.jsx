@@ -11,6 +11,9 @@ import {
 
 const CONFIG_KEY = "class9b-config";
 const TEACHER_UNLOCK_KEY = "class9b-teacher-unlocked";
+const ENV_TEACHER_PASSCODE = String(
+  import.meta.env?.VITE_TEACHER_PASSCODE || "",
+).trim();
 
 const DEFAULT_SUBJECTS = [
   "Mathematics",
@@ -315,7 +318,7 @@ function ConfirmActionButton({
   }
 
   return (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+    <span className="confirm-action-group">
       <button
         type="button"
         className={className}
@@ -352,14 +355,19 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
     try {
       const cfg = loadConfig();
       const storedHash = cfg.teacherPasscodeHash || "";
-      if (!storedHash) {
+
+      let ok = false;
+      if (storedHash) {
+        ok = await verifySecret(passcode, storedHash);
+      } else if (ENV_TEACHER_PASSCODE) {
+        ok = constantTimeEqual(passcode, ENV_TEACHER_PASSCODE);
+      } else {
         setError(
-          "No teacher passcode has been set yet. Ask the school admin or set one in initial setup.",
+          "No teacher passcode has been set yet. Set one in Teacher Dashboard or pass VITE_TEACHER_PASSCODE in your build.",
         );
         return;
       }
 
-      const ok = await verifySecret(passcode, storedHash);
       if (!ok) {
         setError("Incorrect teacher passcode.");
         return;
@@ -373,15 +381,18 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
   }
 
   return (
-    <div className="teacher-gate-wrap">
-      <form className="teacher-gate-card rgb-border" onSubmit={handleSubmit}>
+    <div className="modal-backdrop teacher-gate-backdrop">
+      <form
+        className="profile-modal teacher-gate-modal rgb-border"
+        onSubmit={handleSubmit}
+      >
         <span className="eyebrow">TEACHER ACCESS</span>
         <h2 className="rgb-text">Unlock Teacher Dashboard</h2>
         <p>Enter your teacher passcode to manage the class.</p>
 
-        <label className="teacher-field">
-          <span>Teacher passcode</span>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <label className="form-label">
+          Teacher passcode
+          <div className="passcode-input-row">
             <input
               type={showPasscode ? "text" : "password"}
               value={passcode}
@@ -389,11 +400,10 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
               placeholder="Enter teacher passcode"
               autoFocus
               required
-              style={{ flex: 1 }}
             />
             <button
               type="button"
-              className="text-button"
+              className="text-button passcode-toggle-btn"
               onClick={() => setShowPasscode((prev) => !prev)}
             >
               {showPasscode ? "Hide" : "Show"}
@@ -402,14 +412,14 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         </label>
 
         {error && (
-          <div className="teacher-error" role="alert">
+          <div className="form-error" role="alert">
             {error}
           </div>
         )}
 
         <button
           type="submit"
-          className="primary-button rgb-pill teacher-submit"
+          className="primary-button modal-submit rgb-pill"
           disabled={verifying}
         >
           {verifying ? "Verifying..." : "Unlock dashboard"}
@@ -418,7 +428,7 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
         {onCancel && (
           <button
             type="button"
-            className="teacher-secondary-btn"
+            className="teacher-secondary-btn modal-submit"
             onClick={() => {
               lockTeacherAccess();
               onCancel();
@@ -1267,17 +1277,16 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
               <h3>Change Teacher Passcode</h3>
               <label className="teacher-field">
                 <span>New passcode</span>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div className="passcode-input-row">
                   <input
                     type={showNewPasscodes ? "text" : "password"}
                     value={newPasscode}
                     onChange={(e) => setNewPasscode(e.target.value)}
                     required
-                    style={{ flex: 1 }}
                   />
                   <button
                     type="button"
-                    className="text-button"
+                    className="text-button passcode-toggle-btn"
                     onClick={() => setShowNewPasscodes((prev) => !prev)}
                   >
                     {showNewPasscodes ? "Hide" : "Show"}
