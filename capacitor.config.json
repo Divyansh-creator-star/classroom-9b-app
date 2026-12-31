@@ -3,6 +3,7 @@
   "appName": "SpectrumD",
   "webDir": "dist",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "url": "https://divyansh-creator-star.github.io/classroom-9b-app/"
   }
 }
