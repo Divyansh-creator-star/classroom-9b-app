@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Install dependencies and sync Capacitor
+      - name: Install dependencies, generate version.json, and sync Capacitor
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -36,6 +36,16 @@ jobs:
         run: |
           npm ci
           npm run build
+          mkdir -p dist
+          cat <<EOF > dist/version.json
+          {
+            "version": "${GITHUB_SHA}",
+            "shortSha": "${GITHUB_SHA::7}",
+            "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "runNumber": "${GITHUB_RUN_NUMBER}"
+          }
+          EOF
+          cat dist/version.json
           npx cap sync android
 
       - name: Build Debug APK
