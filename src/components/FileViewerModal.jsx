@@ -610,6 +610,80 @@ export default function FileViewerModal({ file, onClose }) {
 
   if (!file) return null;
 
+  const isImage = kind === "image";
+  const isPdf = kind === "pdf";
+  const isVideo = kind === "video";
+  const isAudio = kind === "audio";
+
+  const imageTransform = `translate(${pan.x}px, ${pan.y}px) scale(${scale}) rotate(${rotation}deg)`;
+
+  const toolbar = (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 5,
+      }}
+    >
+      <button
+        type="button"
+        onClick={handleRotateOneWay}
+        style={pillBtnStyle(false)}
+        title="Rotate 90 degrees"
+      >
+        Rotate ({rotation}°)
+      </button>
+      {isImage && (
+        <button
+          type="button"
+          onClick={() => setAnnotateMode((v) => !v)}
+          style={pillBtnStyle(annotateMode)}
+          title="Toggle annotation mode"
+        >
+          {annotateMode ? "Annotate: On" : "Annotate"}
+        </button>
+      )}
+      {scale > 1 && (
+        <button
+          type="button"
+          onClick={resetTwoFingerView}
+          style={pillBtnStyle(false)}
+          title="Reset zoom"
+        >
+          Reset Zoom ({scale.toFixed(2)}x)
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={toggleFullscreen}
+        style={pillBtnStyle(isFullscreen)}
+        title="Toggle fullscreen"
+      >
+        {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+      </button>
+      <button
+        type="button"
+        onClick={handleDownload}
+        disabled={downloading}
+        style={{ ...pillBtnStyle(false), opacity: downloading ? 0.6 : 1 }}
+        title="Download"
+      >
+        {downloading ? "Downloading…" : "Download"}
+      </button>
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          style={dangerBtnStyle}
+          title="Close"
+        >
+          Close
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div
       style={{
@@ -659,30 +733,294 @@ export default function FileViewerModal({ file, onClose }) {
               borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
             }}
           >
+            {toolbar}
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "12px 14px",
+              background: "#1e293b",
+              borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
+            }}
+          >
             <div
               style={{
+                fontWeight: 700,
+                fontSize: 14,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                flex: 1,
+                minWidth: 0,
+              }}
+              title={safeName}
+            >
+              {safeName}
+            </div>
+            {toolbar}
+          </div>
+        )}
+
+        <div
+          ref={stageRef}
+          onTouchStart={handleStageTouchStart}
+          onTouchMove={handleStageTouchMove}
+          onTouchEnd={handleStageTouchEnd}
+          onTouchCancel={handleStageTouchEnd}
+          style={{
+            flex: 1,
+            position: "relative",
+            overflow: "hidden",
+            background: "#020617",
+            touchAction: "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            minHeight: 0,
+          }}
+        >
+          {isImage && sourceInfo.src ? (
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
                 display: "flex",
-                flexWrap: "wrap",
                 alignItems: "center",
-                gap: 5,
+                justifyContent: "center",
+                transform: imageTransform,
+                transformOrigin: "center center",
               }}
             >
-              <button
-                type="button"
-                onClick={handleRotateOneWay}
-                style={pillBtnStyle(false)}
+              <div
+                ref={mediaBoxRef}
+                style={{
+                  position: "relative",
+                  display: "inline-block",
+                  maxWidth: "100%",
+                  maxHeight: "100%",
+                }}
               >
-                Rotate ({rotation}°)
-              </button>
-              <button
-                type="button"
-                onClick={() => setAnnotateMode((v) => !v)}
-                style={pillBtnStyle(annotateMode)}
+                <img
+                  ref={imgRef}
+                  src={sourceInfo.src}
+                  alt={safeName}
+                  draggable={false}
+                  onLoad={(e) => {
+                    setNatural({
+                      w: e.currentTarget.naturalWidth,
+                      h: e.currentTarget.naturalHeight,
+                    });
+                  }}
+                  style={{
+                    display: "block",
+                    maxWidth: "100%",
+                    maxHeight: "100%",
+                    userSelect: "none",
+                    WebkitUserDrag: "none",
+                    pointerEvents: "none",
+                  }}
+                />
+                {annotateMode && (
+                  <canvas
+                    ref={canvasRef}
+                    onPointerDown={handleCanvasPointerDown}
+                    onPointerMove={handleCanvasPointerMove}
+                    onPointerUp={handleCanvasPointerUp}
+                    onPointerCancel={handleCanvasPointerUp}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      width: "100%",
+                      height: "100%",
+                      touchAction: "none",
+                      cursor: "crosshair",
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          ) : isPdf && sourceInfo.src ? (
+            <iframe
+              title={safeName}
+              src={sourceInfo.src}
+              style={{
+                width: "100%",
+                height: "100%",
+                border: "none",
+                background: "#fff",
+              }}
+            />
+          ) : isVideo && sourceInfo.src ? (
+            <video
+              src={sourceInfo.src}
+              controls
+              style={{ maxWidth: "100%", maxHeight: "100%" }}
+            />
+          ) : isAudio && sourceInfo.src ? (
+            <audio src={sourceInfo.src} controls style={{ width: "80%" }} />
+          ) : (
+            <div
+              style={{
+                textAlign: "center",
+                padding: 24,
+                color: "#94a3b8",
+              }}
+            >
+              <div
+                style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}
               >
-                {annotateMode ? "Annotate: On" : "Annotate"}
-              </button>
-              {scale > 1 && (
+                Preview not available
+              </div>
+              <div style={{ fontSize: 13 }}>
+                You can still download this file using the button above.
+              </div>
+            </div>
+          )}
+        </div>
+
+        {annotateMode && isImage && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 14px",
+              background: "#1e293b",
+              borderTop: "1px solid rgba(148, 163, 184, 0.2)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleSelectTool("pen")}
+              style={pillBtnStyle(tool === "pen")}
+              title="Pen"
+            >
+              Pen
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTool("highlight")}
+              style={pillBtnStyle(tool === "highlight")}
+              title="Highlighter"
+            >
+              Highlight
+            </button>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "#cbd5e1",
+              }}
+            >
+              Darkness
+              <input
+                type="range"
+                min={10}
+                max={100}
+                value={activeDarkness}
+                onChange={(e) => handleDarknessChange(e.target.value)}
+                style={{ width: 90 }}
+              />
+              <span style={{ width: 30, textAlign: "right" }}>
+                {activeDarkness}%
+              </span>
+            </label>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              {COLORS.map((c) => (
                 <button
+                  key={c}
                   type="button"
-                  onClick={resetTwoFingerView}
-                  style={pillBtnStyle(false)
+                  onClick={() => setColor(c)}
+                  title={`Color ${c}`}
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: "50%",
+                    background: c,
+                    border:
+                      color === c
+                        ? "2px solid #38bdf8"
+                        : "2px solid rgba(148,163,184,0.4)",
+                    cursor: "pointer",
+                    padding: 0,
+                  }}
+                />
+              ))}
+            </div>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "#cbd5e1",
+              }}
+            >
+              Width
+              <input
+                type="range"
+                min={1}
+                max={20}
+                value={strokeWidth}
+                onChange={(e) => setStrokeWidth(Number(e.target.value))}
+                style={{ width: 70 }}
+              />
+              <span style={{ width: 20, textAlign: "right" }}>{strokeWidth}</span>
+            </label>
+
+            <input
+              type="text"
+              value={textNote}
+              onChange={(e) => setTextNote(e.target.value)}
+              placeholder="Add text note…"
+              maxLength={140}
+              style={{
+                flex: 1,
+                minWidth: 120,
+                padding: "6px 8px",
+                borderRadius: 6,
+                border: "1px solid rgba(148, 163, 184, 0.28)",
+                background: "#0f172a",
+                color: "#f8fafc",
+                fontSize: 13,
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={clearAnnotations}
+              style={dangerBtnStyle}
+              title="Clear annotations"
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
+        {statusMsg && (
+          <div
+            style={{
+              padding: "8px 14px",
+              background: "#0f172a",
+              borderTop: "1px solid rgba(148, 163, 184, 0.2)",
+              fontSize: 12,
+              color: "#94a3b8",
+            }}
+          >
+            {statusMsg}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
