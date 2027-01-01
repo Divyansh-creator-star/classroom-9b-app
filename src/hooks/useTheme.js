@@ -6,7 +6,9 @@ function readInitialTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === "dark" || saved === "light") return saved;
-  } catch {}
+  } catch {
+    // Ignore storage read errors
+  }
 
   if (
     typeof window !== "undefined" &&
@@ -25,11 +27,15 @@ export function useTheme() {
   useEffect(() => {
     try {
       document.documentElement.setAttribute("data-theme", theme);
-    } catch {}
+    } catch {
+      // Ignore DOM attribute errors
+    }
 
     try {
       localStorage.setItem(THEME_KEY, theme);
-    } catch {}
+    } catch {
+      // Ignore storage write errors
+    }
   }, [theme]);
 
   function toggleTheme() {
