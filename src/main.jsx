@@ -1061,10 +1061,7 @@ function ProfileModal({
                   );
                 }
               }
-            } else if (
-              !isSameAlreadySignedIn &&
-              studentPassword.trim().length < 4
-            ) {
+            } else if (!isSameAlreadySignedIn) {
               return setError(
                 "Ask your teacher to set a password for this student account.",
               );
@@ -1630,7 +1627,7 @@ function GroupChatPanel({
     setError("");
     setSending(true);
     try {
-      await onSendMessage({
+      const sent = await onSendMessage({
         authorName: sanitizeText(profile.name, 60),
         authorRoll: profile.roll,
         authorClass: classLabel,
@@ -1645,8 +1642,10 @@ function GroupChatPanel({
         reactions: {},
         time: Date.now(),
       });
-      setText("");
-      setFiles([]);
+      if (sent !== false) {
+        setText("");
+        setFiles([]);
+      }
     } finally {
       setSending(false);
     }
@@ -2408,10 +2407,9 @@ function App({ onOpenTeacherMode }) {
           ? "Your doubt is on the board."
           : "Work posted to the class board.",
       );
-    } catch {
-      setToast(
-        "Could not save this post. Check your internet or upload preset.",
-      );
+    } catch (err) {
+      console.error(err);
+      setToast(`Could not save this post. ${err?.message || "Check your internet."}`);
     }
   }
 
@@ -2436,11 +2434,11 @@ function App({ onOpenTeacherMode }) {
   }
 
   async function handleSendChat(msg) {
-    if (!isSignedIn) return;
+    if (!isSignedIn) return false;
     const fileErr = validateUploadFiles(msg.files);
     if (fileErr) {
       setToast(fileErr);
-      return;
+      return false;
     }
     try {
       const cloudFiles = await prepareFilesForCloud(msg.files);
@@ -2452,8 +2450,11 @@ function App({ onOpenTeacherMode }) {
         time: msg.time || Date.now(),
       });
       setToast("Sent to group chat.");
-    } catch {
-      setToast("Could not send chat message.");
+      return true;
+    } catch (err) {
+      console.error(err);
+      setToast(`Could not send chat message. ${err?.message || ""}`);
+      return false;
     }
   }
 
@@ -3229,384 +3230,4 @@ function App({ onOpenTeacherMode }) {
                       <input
                         ref={searchInputRef}
                         aria-label="Search class posts"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search posts"
-                        maxLength={80}
-                      />
-                      <kbd>Ctrl K</kbd>
-                    </label>
-                  </div>
-
-                  <div className="entry-list">
-                    {loading && entries.length === 0 ? (
-                      <FeedSkeletonList count={2} />
-                    ) : visibleEntries.length ? (
-                      visibleEntries.map((entry) => (
-                        <EntryCard
-                          key={safeKey(entry.id)}
-                          entry={entry}
-                          profile={profile}
-                          classLabel={classLabel}
-                          viewerTick={viewerTick}
-                          onOpenFile={(file) => setActiveFile(file)}
-                          onCopy={() => setToast("Copied post details!")}
-                          onReact={(emoji) => handleReactEntry(entry, emoji)}
-                          onReply={async (reply) => {
-                            try {
-                              const nextReplies = [
-                                ...(entry.replies || []),
-                                reply,
-                              ];
-                              await updateItem("entries", entry.id, {
-                                replies: nextReplies,
-                              });
-                              setToast("Reply added. Nice one!");
-                            } catch {
-                              setToast("Could not save reply.");
-                            }
-                          }}
-                        />
-                      ))
-                    ) : (
-                      <div className="empty-state">
-                        <span className="empty-mark">
-                          <Icon
-                            name={page === "doubts" ? "question" : "book"}
-                            size={24}
-                          />
-                        </span>
-                        <strong>
-                          {query
-                            ? "No matches this time."
-                            : page === "doubts"
-                              ? "No doubts in this subject yet."
-                              : "A fresh page, waiting for your class."}
-                        </strong>
-                        <span>
-                          {query
-                            ? "Try a different search or subject."
-                            : `Be the first to share something with ${classLabel}.`}
-                        </span>
-                        <button
-                          className="text-button"
-                          onClick={() =>
-                            openComposer(page === "doubts" ? "doubt" : "work")
-                          }
-                        >
-                          <Icon name="plus" size={16} /> Create a post
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {page === "home" && (
-                    <div className="load-more-row">
-                      <span>Showing the latest class updates</span>
-                      <button onClick={() => setPage("history")}>
-                        Open full archive <Icon name="arrow" size={15} />
-                      </button>
-                    </div>
-                  )}
-                </section>
-              </>
-            )}
-
-          <footer className="page-footer">
-            <span>SpectrumD · Made for {classLabel}, with care.</span>
-            <span>Synced with {classLabel} cloud storage.</span>
-          </footer>
-        </div>
-      </main>
-
-      <aside className="right-rail">
-        <div className="rail-title">
-          <span>THE DAILY ROTATION</span>
-          <button
-            aria-label="More information about turns"
-            title="Holidays skip turns; school days continue in sequence."
-          >
-            i
-          </button>
-        </div>
-
-        <div className="rotation-card rgb-border">
-          <div className="rotation-head">
-            <span className="rotation-date">
-              {TODAY.toLocaleDateString("en-IN", {
-                weekday: "short",
-                day: "numeric",
-                month: "short",
-              })}
-            </span>
-            <span className="rotation-pill">
-              <i /> {turnInfo.isHoliday ? "HOLIDAY" : "IN PROGRESS"}
-            </span>
-          </div>
-
-          <div className="current-turn">
-            <div className="current-roll rgb-pill">
-              {turnInfo.isHoliday ? "--" : String(turnRoll).padStart(2, "0")}
-            </div>
-            <div>
-              <span>
-                {turnInfo.isHoliday ? "NO TURN TODAY" : "ON THE BOARD TODAY"}
-              </span>
-              <strong>
-                {turnInfo.isHoliday ? "Holiday" : `Roll no. ${turnRoll}`}
-              </strong>
-              <small>
-                {turnInfo.isHoliday
-                  ? "Turn resumes after holiday"
-                  : "It's your turn to shine"}
-              </small>
-            </div>
-          </div>
-
-          <div className="rotation-divider" />
-
-          <div className="up-next-label">COMING UP NEXT</div>
-
-          <div className="next-student">
-            <span className="next-number">
-              {String(nextTurnRoll).padStart(2, "0")}
-            </span>
-            <span>Roll no. {nextTurnRoll}</span>
-            <span className="next-day">Next school day</span>
-          </div>
-
-          <div className="rotation-progress">
-            <div
-              className="rgb-pill"
-              style={{
-                width: `${((turnRoll || 0) / totalStudents) * 100}%`,
-              }}
-            />
-          </div>
-
-          <div className="rotation-foot">
-            <span>ROLL 01</span>
-            <span>ROLL {totalStudents}</span>
-          </div>
-        </div>
-
-        <div className="rail-tip">
-          <span className="tip-icon">
-            <Icon name="spark" size={17} />
-          </span>
-          <div>
-            <strong>A little reminder</strong>
-            <p>
-              Share clear photos of your work, and avoid sharing personal
-              contact numbers in public posts.
-            </p>
-          </div>
-        </div>
-
-        <div className="rail-cta">
-          <span className="cta-doodle">
-            <Icon name="question" size={23} />
-          </span>
-          <div>
-            <strong>Stuck on something?</strong>
-            <p>Ask your class or jump into group chat.</p>
-          </div>
-          <button
-            className="rgb-pill"
-            onClick={() => {
-              setPage("chat");
-            }}
-          >
-            Open group chat <Icon name="arrow" size={14} />
-          </button>
-        </div>
-
-        <div className="privacy-note">
-          SPECTRUMD · {classLabel.toUpperCase()}
-          <br />
-          <span>Synced across devices for {classLabel}.</span>
-        </div>
-      </aside>
-
-      {showComposer && (
-        <Composer
-          type={composeType}
-          profile={profile}
-          classLabel={classLabel}
-          subjects={subjects}
-          onClose={() => setShowComposer(false)}
-          onSave={addEntry}
-        />
-      )}
-
-      {activeFile && (
-        <FileViewerModal
-          file={activeFile}
-          onClose={() => {
-            setActiveFile(null);
-            setViewerTick((t) => t + 1);
-          }}
-        />
-      )}
-
-      {showProfile && (
-        <ProfileModal
-          profile={profile}
-          classLabel={classLabel}
-          totalStudents={totalStudents}
-          registeredStudents={config.students || []}
-          updateState={{
-            latestBuild,
-            updateAvailable,
-            checking: checkingUpdate,
-            updating: applyingUpdate,
-            onUpdateApp: handleUpdateApp,
-          }}
-          onSave={(value) => {
-            const nextProfile = {
-              name: sanitizeText(value.name, 60),
-              roll: Number(value.roll) || "",
-              class: classLabel,
-              alternateMobile: sanitizeText(value.alternateMobile, 15),
-              photo: isValidPhotoUrl(value.photo) ? value.photo : "",
-              keepSignedIn: Boolean(value.keepSignedIn),
-            };
-            try {
-              localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
-              setProfile(nextProfile);
-              setShowProfile(false);
-              setToast(`You're signed in to SpectrumD (${classLabel})!`);
-            } catch {
-              try {
-                const withoutPhoto = { ...nextProfile, photo: "" };
-                localStorage.setItem(PROFILE_KEY, JSON.stringify(withoutPhoto));
-                setProfile(withoutPhoto);
-                setShowProfile(false);
-                setToast("Signed in, though the picture was too large.");
-              } catch {
-                setToast("Could not save profile in browser storage.");
-              }
-            }
-          }}
-          onClose={() => {
-            setShowProfile(false);
-          }}
-        />
-      )}
-
-      {noUpdatePopup && (
-        <NoUpdatePopup onClose={() => setNoUpdatePopup(false)} />
-      )}
-
-      {toast && (
-        <div className="toast rgb-border" role="status">
-          <Icon name="check" size={17} />
-          {toast}
-        </div>
-      )}
-
-      <nav className="mobile-nav" aria-label="Mobile navigation">
-        <button
-          className={page === "home" ? "mobile-nav-active" : ""}
-          onClick={() => setPage("home")}
-        >
-          <Icon name="home" />
-          <span>Home</span>
-        </button>
-
-        <button
-          className={page === "history" ? "mobile-nav-active" : ""}
-          onClick={() => setPage("history")}
-        >
-          <Icon name="book" />
-          <span>Archive</span>
-        </button>
-
-        <button
-          className={page === "doubts" ? "mobile-nav-active" : ""}
-          onClick={() => setPage("doubts")}
-        >
-          <Icon name="question" />
-          <span>Doubts</span>
-        </button>
-
-        <button
-          className={page === "chat" ? "mobile-nav-active" : ""}
-          onClick={() => setPage("chat")}
-        >
-          <Icon name="send" />
-          <span>Chat</span>
-        </button>
-      </nav>
-    </div>
-  );
-}
-
-function RootApp() {
-  const initialTeacher =
-    new URLSearchParams(window.location.search).get("teacher") === "1";
-  const [teacherMode, setTeacherMode] = useState(initialTeacher);
-  const [unlocked, setUnlocked] = useState(() =>
-    initialTeacher ? isTeacherUnlocked() : false,
-  );
-
-  function lockAndExitToStudentBoard() {
-    lockTeacherAccess();
-    setUnlocked(false);
-    setTeacherMode(false);
-  }
-
-  useEffect(() => {
-    function handleAutoLock() {
-      lockTeacherAccess();
-      setUnlocked(false);
-      setTeacherMode(false);
-    }
-
-    function handleVisibilityChange() {
-      if (document.hidden) {
-        handleAutoLock();
-      }
-    }
-
-    window.addEventListener("pagehide", handleAutoLock);
-    window.addEventListener("beforeunload", handleAutoLock);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener("pagehide", handleAutoLock);
-      window.removeEventListener("beforeunload", handleAutoLock);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!teacherMode || !unlocked) return;
-    return () => {
-      lockTeacherAccess();
-    };
-  }, [teacherMode, unlocked]);
-
-  function openTeacherMode() {
-    const hasUnlock = isTeacherUnlocked();
-    setUnlocked(hasUnlock);
-    setTeacherMode(true);
-  }
-
-  if (teacherMode) {
-    if (!unlocked) {
-      return (
-        <TeacherPasswordGate
-          onUnlocked={() => setUnlocked(true)}
-          onCancel={lockAndExitToStudentBoard}
-        />
-      );
-    }
-
-    return <TeacherDashboard onOpenStudentBoard={lockAndExitToStudentBoard} />;
-  }
-
-  return <App onOpenTeacherMode={openTeacherMode} />;
-}
-
-createRoot(document.getElementById("root")).render(<RootApp />);
+                        value={query
