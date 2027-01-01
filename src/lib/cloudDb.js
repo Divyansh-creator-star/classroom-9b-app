@@ -12,7 +12,12 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 
-export function subscribeCollection(collectionName, onData, orderByField = "time") {
+export function subscribeCollection(
+  collectionName,
+  onData,
+  orderByField = "time",
+  onError,
+) {
   const ref = collection(db, collectionName);
   const q = orderByField ? query(ref, orderBy(orderByField)) : ref;
 
@@ -27,6 +32,7 @@ export function subscribeCollection(collectionName, onData, orderByField = "time
     },
     (err) => {
       console.error(`Firestore subscribe error (${collectionName}):`, err);
+      onError?.(err);
     },
   );
 }
