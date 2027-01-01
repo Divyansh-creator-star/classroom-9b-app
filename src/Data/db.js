@@ -38,7 +38,7 @@ export async function saveEntry(entry) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(entry);
-    tx.oncomplete = resolve;
+    tx.oncomplete = () => resolve(entry);
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -49,7 +49,7 @@ export async function deleteEntry(id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(id);
-    tx.oncomplete = resolve;
+    tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
