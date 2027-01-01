@@ -54,24 +54,22 @@ export default function FileViewerModal({ file, onClose }) {
   const [sourceInfo, setSourceInfo] = useState(() => resolveInitialSource(file));
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [rotation, setRotation] = useState(0); // 1-direction only: 0, 90, 180, 270
+  const [rotation, setRotation] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Annotation state
   const [annotateMode, setAnnotateMode] = useState(false);
-  const [tool, setTool] = useState("pen"); // "pen" | "highlight"
-  const [penDarkness, setPenDarkness] = useState(DEFAULT_PEN_DARKNESS); // 10..100 (%)
+  const [tool, setTool] = useState("pen");
+  const [penDarkness, setPenDarkness] = useState(DEFAULT_PEN_DARKNESS);
   const [highlightDarkness, setHighlightDarkness] = useState(
     DEFAULT_HIGHLIGHT_DARKNESS,
-  ); // 10..100 (%)
+  );
   const [color, setColor] = useState(COLORS[0]);
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [textNote, setTextNote] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  const activeDarkness =
-    tool === "highlight" ? highlightDarkness : penDarkness;
+  const activeDarkness = tool === "highlight" ? highlightDarkness : penDarkness;
 
   function handleDarknessChange(nextValue) {
     const clamped = Math.min(100, Math.max(10, Number(nextValue) || 10));
@@ -92,7 +90,6 @@ export default function FileViewerModal({ file, onClose }) {
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
 
-  // Scratch canvas prevents overlapping semi-transparent circles during a single stroke
   const scratchCanvasRef = useRef(null);
   const baseBeforeStrokeRef = useRef(null);
 
@@ -570,7 +567,6 @@ export default function FileViewerModal({ file, onClose }) {
     }
   }
 
-  // Fit the picture inside the viewing area (also when rotated)
   const [natural, setNatural] = useState({ w: 0, h: 0 });
   const [stage, setStage] = useState({ w: 0, h: 0 });
 
@@ -587,6 +583,30 @@ export default function FileViewerModal({ file, onClose }) {
   useEffect(() => {
     syncCanvasResolution();
   }, [natural, stage, syncCanvasResolution]);
+
+  const pillBtnStyle = (active) => ({
+    padding: "6px 10px",
+    borderRadius: 8,
+    border: active
+      ? "1px solid #38bdf8"
+      : "1px solid rgba(148, 163, 184, 0.28)",
+    background: active ? "#0284c7" : "#0f172a",
+    color: "#f8fafc",
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+  });
+
+  const dangerBtnStyle = {
+    padding: "6px 10px",
+    borderRadius: 8,
+    border: "1px solid rgba(248, 113, 113, 0.5)",
+    background: "rgba(220, 38, 38, 0.25)",
+    color: "#fecaca",
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+  };
 
   if (!file) return null;
 
@@ -665,16 +685,4 @@ export default function FileViewerModal({ file, onClose }) {
                 <button
                   type="button"
                   onClick={resetTwoFingerView}
-                  style={pillBtnStyle(false)}
-                >
-                  Reset {Math.round(scale * 100)}%
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              style={dangerBtnStyle}
-            >
-              Exit Full Scree
+                  style={pillBtnStyle(false)
