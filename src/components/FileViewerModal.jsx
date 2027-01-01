@@ -107,7 +107,9 @@ export default function FileViewerModal({ file, onClose }) {
       if (prev?.revoke && prev?.src) {
         try {
           URL.revokeObjectURL(prev.src);
-        } catch {}
+        } catch {
+          // Ignore revoke errors
+        }
       }
       return next;
     });
@@ -133,7 +135,9 @@ export default function FileViewerModal({ file, onClose }) {
       if (sourceInfo?.revoke && sourceInfo?.src) {
         try {
           URL.revokeObjectURL(sourceInfo.src);
-        } catch {}
+        } catch {
+          // Ignore revoke errors
+        }
       }
     };
   }, [sourceInfo]);
@@ -301,7 +305,9 @@ export default function FileViewerModal({ file, onClose }) {
     e.stopPropagation();
     try {
       canvas.setPointerCapture?.(e.pointerId);
-    } catch {}
+    } catch {
+      // Ignore pointer capture errors
+    }
 
     const pt = getCanvasPoint(e.clientX, e.clientY);
     drawingRef.current = true;
@@ -353,7 +359,9 @@ export default function FileViewerModal({ file, onClose }) {
 
     try {
       canvasRef.current?.releasePointerCapture?.(e.pointerId);
-    } catch {}
+    } catch {
+      // Ignore release errors
+    }
   }
 
   function handleStageTouchStart(e) {
@@ -443,7 +451,12 @@ export default function FileViewerModal({ file, onClose }) {
     );
     ctx.restore();
 
-    if (canvasRef.current && annotateMode) {
+    if (
+      canvasRef.current &&
+      annotateMode &&
+      canvasRef.current.width > 0 &&
+      canvasRef.current.height > 0
+    ) {
       ctx.drawImage(
         canvasRef.current,
         0,
@@ -671,358 +684,4 @@ export default function FileViewerModal({ file, onClose }) {
               justifyContent: "space-between",
               gap: 6,
               padding: "16px 12px 10px",
-              background: "#1e293b",
-              borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
-            }}
-          >
-            <div style={{ minWidth: 0, flex: "1 1 160px" }}>
-              <div
-                style={{
-                  fontWeight: 600,
-                  fontSize: 13,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {safeName}
-              </div>
-              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 1 }}>
-                {kind.toUpperCase()} · {rotation}° · 2-finger pinch (
-                {Math.round(scale * 100)}%)
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                gap: 5,
-              }}
-            >
-              <button
-                type="button"
-                onClick={handleRotateOneWay}
-                style={pillBtnStyle(false)}
-              >
-                Rotate ({rotation}°)
-              </button>
-              <button
-                type="button"
-                onClick={() => setAnnotateMode((v) => !v)}
-                style={pillBtnStyle(annotateMode)}
-              >
-                {annotateMode ? "Annotate: On" : "Annotate"}
-              </button>
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                style={pillBtnStyle(false)}
-              >
-                Full Screen
-              </button>
-              <button
-                type="button"
-                disabled={downloading}
-                onClick={handleDownload}
-                style={primaryBtnStyle}
-              >
-                {downloading ? "Saving..." : "Download"}
-              </button>
-              <button
-                type="button"
-                onClick={() => onClose?.()}
-                style={dangerBtnStyle}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        )}
-
-        {annotateMode && (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 6,
-              padding: "8px 10px",
-              background: "#172033",
-              borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => handleSelectTool("pen")}
-              style={pillBtnStyle(tool === "pen")}
-            >
-              Pen
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTool("highlight")}
-              style={pillBtnStyle(tool === "highlight")}
-            >
-              Highlight
-            </button>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-                flexShrink: 0,
-              }}
-            >
-              {COLORS.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  aria-label={`Select color ${hex}`}
-                  onClick={() => setColor(hex)}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    flexShrink: 0,
-                    borderRadius: "50%",
-                    backgroundColor: hex,
-                    border:
-                      color === hex
-                        ? "3px solid #ffffff"
-                        : "2px solid rgba(255,255,255,0.28)",
-                    cursor: "pointer",
-                  }}
-                />
-              ))}
-            </div>
-
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-                fontSize: 11,
-                color: "#cbd5e1",
-                flexShrink: 0,
-              }}
-            >
-              Adjust ({strokeWidth}px)
-              <input
-                type="range"
-                min="1"
-                max="16"
-                value={strokeWidth}
-                onChange={(e) => setStrokeWidth(Number(e.target.value))}
-                style={{ width: 68, accentColor: "#38bdf8" }}
-              />
-            </label>
-
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-                fontSize: 11,
-                color: "#cbd5e1",
-                flexShrink: 0,
-              }}
-            >
-              Darkness ({activeDarkness}%)
-              <input
-                type="range"
-                min="10"
-                max="100"
-                value={activeDarkness}
-                onChange={(e) => handleDarknessChange(e.target.value)}
-                style={{ width: 68, accentColor: "#38bdf8" }}
-              />
-            </label>
-
-            <input
-              type="text"
-              value={textNote}
-              onChange={(e) => setTextNote(e.target.value)}
-              placeholder="Note text..."
-              style={{
-                flex: "1 1 110px",
-                minWidth: 96,
-                padding: "5px 8px",
-                borderRadius: 8,
-                border: "1px solid rgba(148, 163, 184, 0.3)",
-                background: "#0f172a",
-                color: "#f8fafc",
-                fontSize: 12,
-              }}
-            />
-
-            <button
-              type="button"
-              onClick={clearAnnotations}
-              style={pillBtnStyle(false)}
-            >
-              Clear
-            </button>
-          </div>
-        )}
-
-        <div
-          ref={stageRef}
-          onTouchStart={handleStageTouchStart}
-          onTouchMove={handleStageTouchMove}
-          onTouchEnd={handleStageTouchEnd}
-          style={{
-            position: "relative",
-            flex: 1,
-            overflow: "hidden",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "#020617",
-            padding: 12,
-            touchAction: annotateMode && kind === "image" ? "none" : "pan-y",
-          }}
-        >
-          <div
-            ref={mediaBoxRef}
-            style={{
-              position: "relative",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale}) rotate(${rotation}deg)`,
-              transformOrigin: "center center",
-              transition:
-                pinchRef.current || drawingRef.current
-                  ? "none"
-                  : "transform 0.16s ease",
-            }}
-          >
-            {kind === "image" && sourceInfo.src ? (
-              <img
-                ref={imgRef}
-                src={sourceInfo.src}
-                alt={safeName}
-                onLoad={syncCanvasResolution}
-                draggable={false}
-                style={{
-                  maxWidth: "84vw",
-                  maxHeight: isFullscreen ? "78vh" : "62vh",
-                  width: "auto",
-                  height: "auto",
-                  display: "block",
-                  borderRadius: 8,
-                  userSelect: "none",
-                  pointerEvents: "none",
-                }}
-              />
-            ) : kind === "video" && sourceInfo.src ? (
-              <video
-                src={sourceInfo.src}
-                controls
-                style={{
-                  maxWidth: "84vw",
-                  maxHeight: isFullscreen ? "78vh" : "62vh",
-                  borderRadius: 8,
-                }}
-              />
-            ) : kind === "audio" && sourceInfo.src ? (
-              <audio src={sourceInfo.src} controls />
-            ) : sourceInfo.src ? (
-              <iframe
-                src={sourceInfo.src}
-                title={safeName}
-                style={{
-                  width: "78vw",
-                  height: isFullscreen ? "76vh" : "58vh",
-                  border: "none",
-                  borderRadius: 8,
-                  background: "#ffffff",
-                }}
-              />
-            ) : (
-              <div style={{ color: "#94a3b8", fontSize: 14 }}>
-                Preview unavailable. Use Download to save this file.
-              </div>
-            )}
-
-            {annotateMode && kind === "image" && (
-              <canvas
-                ref={canvasRef}
-                onPointerDown={handleCanvasPointerDown}
-                onPointerMove={handleCanvasPointerMove}
-                onPointerUp={handleCanvasPointerUp}
-                onPointerCancel={handleCanvasPointerUp}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  borderRadius: 8,
-                  touchAction: "none",
-                  cursor: "crosshair",
-                }}
-              />
-            )}
-          </div>
-        </div>
-
-        {statusMsg && (
-          <div
-            role="status"
-            style={{
-              padding: "8px 14px",
-              fontSize: 12,
-              color: "#bae6fd",
-              background: "#0b1324",
-              borderTop: "1px solid rgba(148, 163, 184, 0.15)",
-            }}
-          >
-            {statusMsg}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function pillBtnStyle(active) {
-  return {
-    padding: "5px 9px",
-    flexShrink: 0,
-    borderRadius: 999,
-    border: active
-      ? "1px solid #38bdf8"
-      : "1px solid rgba(148, 163, 184, 0.28)",
-    background: active ? "#0284c7" : "rgba(15, 23, 42, 0.75)",
-    color: "#f8fafc",
-    fontSize: 11,
-    fontWeight: 600,
-    cursor: "pointer",
-  };
-}
-
-const primaryBtnStyle = {
-  padding: "5px 11px",
-  flexShrink: 0,
-  borderRadius: 999,
-  border: "none",
-  background: "#22c55e",
-  color: "#052e16",
-  fontSize: 11,
-  fontWeight: 700,
-  cursor: "pointer",
-};
-
-const dangerBtnStyle = {
-  padding: "5px 9px",
-  flexShrink: 0,
-  borderRadius: 999,
-  border: "1px solid rgba(248, 113, 113, 0.4)",
-  background: "rgba(127, 29, 29, 0.45)",
-  color: "#fecaca",
-  fontSize: 11,
-  fontWeight: 600,
-  cursor: "pointer",
-};
+             
