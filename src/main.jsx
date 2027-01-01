@@ -576,7 +576,7 @@ function FeedSkeletonList({ count = 2 }) {
   return (
     <>
       {Array.from({ length: count }).map((_, idx) => (
-        <article className="entry-card" aria-hidden="true" key={idx}>
+        <article className="entry-card rgb-border" aria-hidden="true" key={idx}>
           <div className="entry-accent" />
           <div className="entry-main">
             <div className="entry-avatar avatar-0" />
@@ -626,7 +626,7 @@ function NoUpdatePopup({ onClose }) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="profile-modal" role="dialog" aria-modal="true">
+      <div className="profile-modal rgb-border" role="dialog" aria-modal="true">
         <button
           type="button"
           className="modal-close"
@@ -702,7 +702,7 @@ function AttachmentPreview({ file, onOpenFile }) {
   };
 
   return (
-    <div className="attachment">
+    <div className="attachment rgb-border">
       {kind === "video" && url ? (
         <video src={url} controls preload="metadata" aria-label={safeName} />
       ) : kind === "image" && url ? (
@@ -733,7 +733,7 @@ function AttachmentPreview({ file, onOpenFile }) {
       {onOpenFile && (
         <button
           type="button"
-          className="reply-button"
+          className="reply-button rgb-border"
           style={{ marginTop: 6 }}
           onClick={(e) => {
             e.stopPropagation();
@@ -782,7 +782,7 @@ function EntryCard({
   const currentUserId = `roll-${profile?.roll || "anon"}`;
 
   return (
-    <article className="entry-card">
+    <article className="entry-card rgb-border">
       <div className="entry-accent" />
 
       <div className="entry-top">
@@ -916,7 +916,7 @@ function EntryCard({
                 </form>
               ) : (
                 <button
-                  className="reply-button"
+                  className="reply-button rgb-border"
                   onClick={() => setReplying(true)}
                 >
                   <Icon name="plus" size={14} /> Add an answer
@@ -1023,7 +1023,7 @@ function ProfileModal({
   return (
     <div className="modal-backdrop">
       <form
-        className="profile-modal"
+        className="profile-modal rgb-border"
         onSubmit={async (e) => {
           e.preventDefault();
           if (verifying) return;
@@ -1169,7 +1169,7 @@ function ProfileModal({
             />
             <button
               type="button"
-              className="text-button"
+              className="text-button rgb-border"
               onClick={() => setShowPassword((prev) => !prev)}
             >
               {showPassword ? "Hide" : "Show"}
@@ -1293,7 +1293,7 @@ function TeacherCornerPanel({
         <strong>Class subjects</strong>
         <div className="subject-manager-chips">
           {subjects.map((subj) => (
-            <span className="subject-chip-item" key={subj}>
+            <span className="subject-chip-item rgb-border" key={subj}>
               {subj}
               {canManageSubjects && (
                 <button
@@ -1336,7 +1336,7 @@ function TeacherCornerPanel({
             {onOpenTeacherMode && (
               <button
                 type="button"
-                className="text-button"
+                className="text-button rgb-border"
                 onClick={onOpenTeacherMode}
               >
                 Switch to Teacher Dashboard
@@ -1347,7 +1347,7 @@ function TeacherCornerPanel({
       </div>
 
       <div className="feed-tools">
-        <label className="search-box">
+        <label className="search-box rgb-border">
           <Icon name="search" size={17} />
           <input
             value={filter}
@@ -1359,7 +1359,7 @@ function TeacherCornerPanel({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state rgb-border">
           <strong>No teacher contacts listed yet.</strong>
           <span>
             Only the teacher can add teacher contact details from the Teacher
@@ -1378,7 +1378,7 @@ function TeacherCornerPanel({
             .toUpperCase();
           const phoneHref = sanitizePhoneHref(tch.mobile);
           return (
-            <article className="entry-card" key={safeKey(tch.id) || idx}>
+            <article className="entry-card rgb-border" key={safeKey(tch.id) || idx}>
               <div className="entry-main">
                 <div className="entry-avatar avatar-1">
                   {tInitials || "TC"}
@@ -1438,7 +1438,7 @@ function DatesCalendar({ holidays = DEFAULT_HOLIDAYS }) {
 
   return (
     <>
-      <div className="calendar-privacy">
+      <div className="calendar-privacy rgb-border">
         <Icon name="spark" size={18} />
         <span>
           Saturdays, Sundays, and teacher holiday ranges have no roll turns;
@@ -1448,7 +1448,7 @@ function DatesCalendar({ holidays = DEFAULT_HOLIDAYS }) {
 
       <div className="dates-list">
         {events.map((event) => (
-          <article className="date-card" key={event.key}>
+          <article className="date-card rgb-border" key={event.key}>
             <div className={`date-badge ${event.kind}`}>
               <strong>
                 {event.date.toLocaleDateString("en-IN", { day: "2-digit" })}
@@ -1500,7 +1500,7 @@ function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
   return (
     <div className="entry-list">
       <div className="feed-tools">
-        <label className="search-box">
+        <label className="search-box rgb-border">
           <Icon name="search" size={17} />
           <input
             value={filter}
@@ -1512,7 +1512,7 @@ function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state rgb-border">
           <strong>No classmates found.</strong>
           <span>
             Ask your teacher to add student accounts in the Teacher Dashboard.
@@ -1535,7 +1535,7 @@ function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
               : "";
 
           return (
-            <article className="entry-card" key={sRoll}>
+            <article className="entry-card rgb-border" key={sRoll}>
               <div className="entry-main">
                 {sPhoto ? (
                   <img
@@ -1563,7 +1563,7 @@ function ClassmatesPanel({ students = [], profile, classLabel, onConnect }) {
                 </div>
                 <button
                   type="button"
-                  className="text-button"
+                  className="text-button rgb-border"
                   onClick={() => onConnect(st)}
                 >
                   Say hi in chat <Icon name="arrow" size={14} />
@@ -1655,7 +1655,7 @@ function GroupChatPanel({
 
   return (
     <div className="entry-list">
-      <div className="entry-card">
+      <div className="entry-card rgb-border">
         <form onSubmit={handleSubmit}>
           <label className="form-label">
             Message {classLabel} group chat
@@ -1694,7 +1694,7 @@ function GroupChatPanel({
 
           <div className="attachment-picker">
             <button type="button" onClick={() => fileRef.current?.click()}>
-              <Icon name="image" size={18} /> Attach any file
+              <Icon name="image" size={18} /> Attach any file format
             </button>
             <span>{files.length} file(s) attached (max 5 · 10 MB each)</span>
           </div>
@@ -1746,7 +1746,7 @@ function GroupChatPanel({
       </div>
 
       {messages.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state rgb-border">
           <strong>No chat messages yet.</strong>
           <span>Start the conversation with {classLabel}.</span>
         </div>
@@ -1760,7 +1760,7 @@ function GroupChatPanel({
           const senderName = sanitizeText(msg.authorName, 60) || "Student";
 
           return (
-            <article className="entry-card" key={safeKey(msg.id)}>
+            <article className="entry-card rgb-border" key={safeKey(msg.id)}>
               <div className="entry-main">
                 {msgPhoto ? (
                   <img
@@ -1915,7 +1915,7 @@ function Composer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <form className="composer-modal" onSubmit={submit}>
+      <form className="composer-modal rgb-border" onSubmit={submit}>
         <div className="composer-head">
           <div>
             <span className="eyebrow">
@@ -2584,7 +2584,7 @@ function App({ onOpenTeacherMode }) {
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
         >
-          <aside className="mobile-drawer" aria-label="Scrollable mobile menu">
+          <aside className="mobile-drawer rgb-border" aria-label="Scrollable mobile menu">
             <div className="mobile-drawer-head">
               <strong className="rgb-text">SpectrumD · {classLabel}</strong>
               <button
@@ -2596,7 +2596,7 @@ function App({ onOpenTeacherMode }) {
               </button>
             </div>
 
-            <div className="drawer-profile-card">
+            <div className="drawer-profile-card rgb-border">
               <ProfileAvatar profile={profile} className="profile-avatar" />
               <strong>{`${profile.name} · Roll ${profile.roll}`}</strong>
               <small>
@@ -2604,7 +2604,7 @@ function App({ onOpenTeacherMode }) {
               </small>
               <button
                 type="button"
-                className="text-button"
+                className="text-button rgb-border"
                 onClick={() => {
                   setDrawerOpen(false);
                   setShowProfile(true);
@@ -2614,7 +2614,7 @@ function App({ onOpenTeacherMode }) {
               </button>
               <button
                 type="button"
-                className="text-button"
+                className="text-button rgb-border"
                 onClick={handleStudentSignOut}
               >
                 Sign out
@@ -2731,7 +2731,7 @@ function App({ onOpenTeacherMode }) {
 
         <nav className="main-nav" aria-label="Main navigation">
           <button
-            className={page === "home" ? "nav-item active" : "nav-item"}
+            className={page === "home" ? "nav-item active rgb-pill" : "nav-item"}
             onClick={() => {
               setPage("home");
               setSubject("All subjects");
@@ -2741,7 +2741,9 @@ function App({ onOpenTeacherMode }) {
           </button>
 
           <button
-            className={page === "history" ? "nav-item active" : "nav-item"}
+            className={
+              page === "history" ? "nav-item active rgb-pill" : "nav-item"
+            }
             onClick={() => {
               setPage("history");
               setSubject("All subjects");
@@ -2752,7 +2754,9 @@ function App({ onOpenTeacherMode }) {
           </button>
 
           <button
-            className={page === "doubts" ? "nav-item active" : "nav-item"}
+            className={
+              page === "doubts" ? "nav-item active rgb-pill" : "nav-item"
+            }
             onClick={() => {
               setPage("doubts");
               setSubject("All subjects");
@@ -2763,7 +2767,7 @@ function App({ onOpenTeacherMode }) {
           </button>
 
           <button
-            className={page === "chat" ? "nav-item active" : "nav-item"}
+            className={page === "chat" ? "nav-item active rgb-pill" : "nav-item"}
             onClick={() => setPage("chat")}
           >
             <Icon name="send" /> Group chat
@@ -2771,21 +2775,27 @@ function App({ onOpenTeacherMode }) {
           </button>
 
           <button
-            className={page === "classmates" ? "nav-item active" : "nav-item"}
+            className={
+              page === "classmates" ? "nav-item active rgb-pill" : "nav-item"
+            }
             onClick={() => setPage("classmates")}
           >
             <Icon name="spark" /> My classmates
           </button>
 
           <button
-            className={page === "teachers" ? "nav-item active" : "nav-item"}
+            className={
+              page === "teachers" ? "nav-item active rgb-pill" : "nav-item"
+            }
             onClick={() => setPage("teachers")}
           >
             <Icon name="book" /> Teacher corner
           </button>
 
           <button
-            className={page === "dates" ? "nav-item active" : "nav-item"}
+            className={
+              page === "dates" ? "nav-item active rgb-pill" : "nav-item"
+            }
             onClick={() => setPage("dates")}
           >
             <Icon name="calendar" /> Dates &amp; holidays
@@ -2825,7 +2835,7 @@ function App({ onOpenTeacherMode }) {
           </div>
 
           <button
-            className="profile-chip"
+            className="profile-chip rgb-border"
             onClick={() => setShowProfile(true)}
             title="Edit your student profile"
           >
@@ -2863,7 +2873,7 @@ function App({ onOpenTeacherMode }) {
         <header className="topbar">
           <button
             type="button"
-            className="mobile-menu-trigger"
+            className="mobile-menu-trigger rgb-border"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation menu"
           >
@@ -3203,7 +3213,7 @@ function App({ onOpenTeacherMode }) {
 
                     {page === "home" && (
                       <button
-                        className="text-button"
+                        className="text-button rgb-border"
                         onClick={() => setPage("history")}
                       >
                         View all work <Icon name="arrow" size={15} />
@@ -3230,7 +3240,7 @@ function App({ onOpenTeacherMode }) {
                       ))}
                     </div>
 
-                    <label className="search-box">
+                    <label className="search-box rgb-border">
                       <Icon name="search" size={17} />
                       <input
                         ref={searchInputRef}
@@ -3281,7 +3291,7 @@ function App({ onOpenTeacherMode }) {
                         />
                       ))
                     ) : (
-                      <div className="empty-state">
+                      <div className="empty-state rgb-border">
                         <span className="empty-mark">
                           <Icon
                             name={page === "doubts" ? "question" : "book"}
@@ -3302,7 +3312,7 @@ function App({ onOpenTeacherMode }) {
                         </span>
                         <button
                           type="button"
-                          className="text-button"
+                          className="text-button rgb-border"
                           onClick={() =>
                             openComposer(page === "doubts" ? "doubt" : "work")
                           }
@@ -3318,6 +3328,7 @@ function App({ onOpenTeacherMode }) {
                       <span>Showing the latest class updates</span>
                       <button
                         type="button"
+                        className="rgb-border"
                         onClick={() => setPage("history")}
                       >
                         Open full archive <Icon name="arrow" size={15} />
@@ -3342,7 +3353,7 @@ function App({ onOpenTeacherMode }) {
           </button>
         </div>
 
-        <div className="rotation-card">
+        <div className="rotation-card rgb-border">
           <div className="rotation-head">
             <span className="rotation-date">
               {TODAY.toLocaleDateString("en-IN", {
@@ -3358,7 +3369,7 @@ function App({ onOpenTeacherMode }) {
           </div>
 
           <div className="current-turn">
-            <div className="current-roll">
+            <div className="current-roll rgb-border">
               {turnInfo.isHoliday
                 ? "--"
                 : String(turnRoll).padStart(2, "0")}
@@ -3407,7 +3418,7 @@ function App({ onOpenTeacherMode }) {
           </div>
         </div>
 
-        <div className="rail-tip">
+        <div className="rail-tip rgb-border">
           <span className="tip-icon">
             <Icon name="spark" size={17} />
           </span>
@@ -3420,7 +3431,7 @@ function App({ onOpenTeacherMode }) {
           </div>
         </div>
 
-        <div className="rail-cta">
+        <div className="rail-cta rgb-border">
           <span className="cta-doodle">
             <Icon name="question" size={23} />
           </span>
@@ -3430,6 +3441,7 @@ function App({ onOpenTeacherMode }) {
           </div>
           <button
             type="button"
+            className="rgb-pill"
             onClick={() => {
               setPage("doubts");
               setSubject("All subjects");
@@ -3492,6 +3504,10 @@ function App({ onOpenTeacherMode }) {
             setViewerTick((t) => t + 1);
           }}
         />
+      )}
+
+      {noUpdatePopup && (
+        <NoUpdatePopup onClose={() => setNoUpdatePopup(false)} />
       )}
 
       {toast && (
