@@ -60,6 +60,22 @@ const WEEKDAY_OPTIONS = [
   { value: "0", label: "Sunday" },
 ];
 
+const CALENDAR_WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 const TODAY = new Date();
 
 function toLocalDateInput(timestamp) {
@@ -69,6 +85,28 @@ function toLocalDateInput(timestamp) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+function formatIsoDate(year, monthIndex, day) {
+  const y = String(year);
+  const m = String(monthIndex + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseIsoDate(isoStr) {
+  if (!isoStr || typeof isoStr !== "string") return null;
+  const parts = isoStr.split("-");
+  if (parts.length !== 3) return null;
+  const y = Number(parts[0]);
+  const m = Number(parts[1]) - 1;
+  const d = Number(parts[2]);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return null;
+  }
+  const dt = new Date(y, m, d);
+  if (Number.isNaN(dt.getTime())) return null;
+  return { year: y, month: m, day: d, date: dt };
 }
 
 function sanitizeText(value, maxLen = 500) {
@@ -2194,6 +2232,11 @@ function App({ onOpenTeacherMode }) {
   const [archiveDay, setArchiveDay] = useState("");
   const [archiveRange, setArchiveRange] = useState("all");
   const [dayMenuOpen, setDayMenuOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [calendarCursor, setCalendarCursor] = useState(() => ({
+    year: TODAY.getFullYear(),
+    month: TODAY.getMonth(),
+  }));
   const [focusedFilterField, setFocusedFilterField] = useState("");
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
@@ -2214,6 +2257,7 @@ function App({ onOpenTeacherMode }) {
 
   const searchInputRef = useRef(null);
   const dayDropdownRef = useRef(null);
+  const datePickerRef = useRef(null);
 
   const canManageSubjects = isTeacherUnlocked();
   const subjects = Array.isArray(config.subjects) ? config.subjects : [];
@@ -2233,19 +2277,29 @@ function App({ onOpenTeacherMode }) {
   }
 
   useEffect(() => {
-    if (!dayMenuOpen) return;
+    if (!dayMenuOpen && !datePickerOpen) return;
     function handleOutside(e) {
       if (
+        dayMenuOpen &&
         dayDropdownRef.current &&
         !dayDropdownRef.current.contains(e.target)
       ) {
         setDayMenuOpen(false);
         setFocusedFilterField("");
       }
+      if (
+        datePickerOpen &&
+        datePickerRef.current &&
+        !datePickerRef.current.contains(e.target)
+      ) {
+        setDatePickerOpen(false);
+        setFocusedFilterField("");
+      }
     }
     function handleEsc(e) {
       if (e.key === "Escape") {
         setDayMenuOpen(false);
+        setDatePickerOpen(false);
         setFocusedFilterField("");
       }
     }
@@ -2257,7 +2311,7 @@ function App({ onOpenTeacherMode }) {
       document.removeEventListener("touchstart", handleOutside);
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [dayMenuOpen]);
+  }, [dayMenuOpen, datePickerOpen]);
 
   useEffect(() => {
     if (subject !== "All subjects" && !subjects.includes(subject)) {
@@ -2405,6 +2459,7 @@ function App({ onOpenTeacherMode }) {
     setArchiveDay("");
     setArchiveRange("all");
     setDayMenuOpen(false);
+    setDatePickerOpen(false);
   }
 
   function navigateTo(targetPage) {
@@ -2743,6 +2798,43 @@ function App({ onOpenTeacherMode }) {
 
   const selectedDayLabel =
     WEEKDAY_OPTIONS.find((opt) => opt.value === archiveDay)?.label || "Any day";
+
+  const parsedSelectedDate = parseIsoDate(archiveDate);
+  const selectedDateLabel = parsedSelectedDate
+    ? parsedSelectedDate.date.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "Pick date";
+
+  const calendarCells = useMemo(() => {
+    const firstDayOfMonth = new Date(
+      calendarCursor.year,
+      calendarCursor.month,
+      1,
+    ).getDay();
+    const daysInMonth = new Date(
+      calendarCursor.year,
+      calendarCursor.month + 1,
+      0,
+    ).getDate();
+    const cells = [];
+    for (let i = 0; i < firstDayOfMonth; i += 1) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      cells.push(d);
+    }
+    return cells;
+  }, [calendarCursor.year, calendarCursor.month]);
+
+  function stepCalendarMonth(delta) {
+    setCalendarCursor((prev) => {
+      const next = new Date(prev.year, prev.month + delta, 1);
+      return { year: next.getFullYear(), month: next.getMonth() };
+    });
+  }
 
   const getFilterControlSurface = (fieldKey, isActive = false) => {
     const isFocused = focusedFilterField === fieldKey;
@@ -3490,38 +3582,238 @@ function App({ onOpenTeacherMode }) {
                           : "0 6px 18px rgba(15, 23, 42, 0.08)",
                       }}
                     >
-                      <label
+                      <div
+                        ref={datePickerRef}
                         style={{
-                          display: "flex",
+                          position: "relative",
+                          zIndex: 60,
+                          display: "inline-flex",
                           alignItems: "center",
                           gap: 6,
                           fontSize: 13,
                         }}
                       >
                         <span className={isDark ? "rgb-text" : ""}>Date</span>
-                        <input
-                          type="date"
+                        <button
+                          type="button"
                           className="rgb-border"
+                          aria-haspopup="dialog"
+                          aria-expanded={datePickerOpen}
                           aria-label="Filter archive by exact date"
-                          value={archiveDate}
                           onFocus={() => setFocusedFilterField("date")}
-                          onBlur={() => setFocusedFilterField("")}
-                          onChange={(e) => {
-                            setArchiveDate(e.target.value);
-                            if (e.target.value) setArchiveRange("all");
+                          onBlur={() => {
+                            if (!datePickerOpen) setFocusedFilterField("");
+                          }}
+                          onClick={() => {
+                            const base =
+                              parsedSelectedDate?.date || TODAY;
+                            setCalendarCursor({
+                              year: base.getFullYear(),
+                              month: base.getMonth(),
+                            });
+                            setDatePickerOpen((prev) => !prev);
+                            setDayMenuOpen(false);
+                            setFocusedFilterField("date");
                           }}
                           style={{
-                            padding: "6px 10px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            padding: "6px 11px",
                             borderRadius: 10,
                             outline: "none",
-                            colorScheme: isDark ? "dark" : "light",
+                            fontSize: 13,
+                            fontWeight: 500,
+                            cursor: "pointer",
                             ...getFilterControlSurface(
                               "date",
-                              Boolean(archiveDate),
+                              Boolean(archiveDate) || datePickerOpen,
                             ),
                           }}
-                        />
-                      </label>
+                        >
+                          <Icon name="calendar" size={14} />
+                          <span>{selectedDateLabel}</span>
+                        </button>
+
+                        {datePickerOpen && (
+                          <div
+                            role="dialog"
+                            aria-label="Choose archive date"
+                            className="rgb-border"
+                            style={{
+                              position: "fixed",
+                              left: 16,
+                              right: 16,
+                              top: "50%",
+                              transform: "translateY(-50%)",
+                              maxWidth: 310,
+                              margin: "0 auto",
+                              zIndex: 999,
+                              padding: 12,
+                              borderRadius: 16,
+                              background: isDark ? "#090d16" : "#ffffff",
+                              color: isDark ? "#f8fafc" : "#0f172a",
+                              boxShadow: isDark
+                                ? "0 18px 42px rgba(0, 0, 0, 0.85)"
+                                : "0 14px 32px rgba(15, 23, 42, 0.22)",
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                marginBottom: 8,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="text-button rgb-border"
+                                style={{ padding: "4px 9px", fontSize: 12 }}
+                                onClick={() => stepCalendarMonth(-1)}
+                                aria-label="Previous month"
+                              >
+                                ‹
+                              </button>
+                              <strong style={{ fontSize: 13 }}>
+                                {MONTH_NAMES[calendarCursor.month]}{" "}
+                                {calendarCursor.year}
+                              </strong>
+                              <button
+                                type="button"
+                                className="text-button rgb-border"
+                                style={{ padding: "4px 9px", fontSize: 12 }}
+                                onClick={() => stepCalendarMonth(1)}
+                                aria-label="Next month"
+                              >
+                                ›
+                              </button>
+                            </div>
+
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(7, 1fr)",
+                                gap: 3,
+                                textAlign: "center",
+                                marginBottom: 4,
+                              }}
+                            >
+                              {CALENDAR_WEEKDAYS.map((wd, idx) => (
+                                <span
+                                  key={`${wd}-${idx}`}
+                                  style={{
+                                    fontSize: 11,
+                                    opacity: 0.7,
+                                    padding: "3px 0",
+                                  }}
+                                >
+                                  {wd}
+                                </span>
+                              ))}
+                            </div>
+
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(7, 1fr)",
+                                gap: 3,
+                              }}
+                            >
+                              {calendarCells.map((dayNum, idx) => {
+                                if (!dayNum) {
+                                  return <span key={`empty-${idx}`} />;
+                                }
+                                const iso = formatIsoDate(
+                                  calendarCursor.year,
+                                  calendarCursor.month,
+                                  dayNum,
+                                );
+                                const isChosen = archiveDate === iso;
+                                const isTodayCell =
+                                  iso === toLocalDateInput(TODAY.getTime());
+
+                                return (
+                                  <button
+                                    key={iso}
+                                    type="button"
+                                    className={
+                                      isChosen ? "rgb-pill" : undefined
+                                    }
+                                    onClick={() => {
+                                      setArchiveDate(iso);
+                                      setArchiveRange("all");
+                                      setDatePickerOpen(false);
+                                      setFocusedFilterField("");
+                                    }}
+                                    style={{
+                                      height: 32,
+                                      borderRadius: 9,
+                                      border: isTodayCell && !isChosen
+                                        ? "1px solid rgba(56, 189, 248, 0.55)"
+                                        : "none",
+                                      fontSize: 12,
+                                      fontWeight: isChosen || isTodayCell ? 700 : 500,
+                                      cursor: "pointer",
+                                      background: isChosen
+                                        ? undefined
+                                        : isDark
+                                          ? "rgba(15, 23, 42, 0.9)"
+                                          : "rgba(248, 250, 252, 0.95)",
+                                      color: isChosen
+                                        ? isDark
+                                          ? "#ffffff"
+                                          : "#0f172a"
+                                        : isDark
+                                          ? "#e2e8f0"
+                                          : "#1e293b",
+                                    }}
+                                  >
+                                    {dayNum}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                marginTop: 10,
+                                gap: 6,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="text-button rgb-border"
+                                style={{ padding: "5px 9px", fontSize: 12 }}
+                                onClick={() => {
+                                  setArchiveDate("");
+                                  setDatePickerOpen(false);
+                                  setFocusedFilterField("");
+                                }}
+                              >
+                                Clear
+                              </button>
+                              <button
+                                type="button"
+                                className="text-button rgb-border"
+                                style={{ padding: "5px 9px", fontSize: 12 }}
+                                onClick={() => {
+                                  setArchiveDate(
+                                    toLocalDateInput(TODAY.getTime()),
+                                  );
+                                  setArchiveRange("all");
+                                  setDatePickerOpen(false);
+                                  setFocusedFilterField("");
+                                }}
+                              >
+                                Today
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
 
                       <div
                         ref={dayDropdownRef}
@@ -3547,13 +3839,14 @@ function App({ onOpenTeacherMode }) {
                           }}
                           onClick={() => {
                             setDayMenuOpen((prev) => !prev);
+                            setDatePickerOpen(false);
                             setFocusedFilterField("day");
                           }}
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
-                            gap: 8,
-                            padding: "6px 12px",
+                            gap: 6,
+                            padding: "6px 11px",
                             borderRadius: 10,
                             outline: "none",
                             fontSize: 13,
@@ -3566,7 +3859,7 @@ function App({ onOpenTeacherMode }) {
                           }}
                         >
                           <span>{selectedDayLabel}</span>
-                          <span aria-hidden="true" style={{ fontSize: 11 }}>
+                          <span aria-hidden="true" style={{ fontSize: 10 }}>
                             {dayMenuOpen ? "▲" : "▼"}
                           </span>
                         </button>
@@ -3578,23 +3871,23 @@ function App({ onOpenTeacherMode }) {
                             className="rgb-border"
                             style={{
                               position: "fixed",
-                              left: 18,
-                              right: 18,
+                              left: 16,
+                              right: 16,
                               top: "50%",
                               transform: "translateY(-50%)",
-                              maxWidth: 340,
+                              maxWidth: 220,
                               margin: "0 auto",
                               zIndex: 999,
-                              padding: 8,
-                              borderRadius: 16,
+                              padding: 6,
+                              borderRadius: 14,
                               background: isDark ? "#090d16" : "#ffffff",
                               color: isDark ? "#f8fafc" : "#0f172a",
                               boxShadow: isDark
-                                ? "0 18px 42px rgba(0, 0, 0, 0.85)"
-                                : "0 14px 32px rgba(15, 23, 42, 0.22)",
+                                ? "0 16px 36px rgba(0, 0, 0, 0.85)"
+                                : "0 12px 28px rgba(15, 23, 42, 0.2)",
                               display: "flex",
                               flexDirection: "column",
-                              gap: 4,
+                              gap: 2,
                             }}
                           >
                             {WEEKDAY_OPTIONS.map((opt) => {
@@ -3618,18 +3911,18 @@ function App({ onOpenTeacherMode }) {
                                     alignItems: "center",
                                     justifyContent: "space-between",
                                     width: "100%",
-                                    padding: "9px 12px",
-                                    borderRadius: 11,
+                                    padding: "6px 10px",
+                                    borderRadius: 9,
                                     border: "none",
                                     textAlign: "left",
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                     fontWeight: isSelected ? 700 : 500,
                                     cursor: "pointer",
                                     background: isSelected
                                       ? undefined
                                       : isDark
-                                        ? "rgba(15, 23, 42, 0.92)"
-                                        : "rgba(248, 250, 252, 0.96)",
+                                        ? "rgba(15, 23, 42, 0.9)"
+                                        : "rgba(248, 250, 252, 0.95)",
                                     color: isSelected
                                       ? isDark
                                         ? "#ffffff"
@@ -3641,7 +3934,7 @@ function App({ onOpenTeacherMode }) {
                                 >
                                   <span>{opt.label}</span>
                                   {isSelected && (
-                                    <Icon name="check" size={14} />
+                                    <Icon name="check" size={13} />
                                   )}
                                 </button>
                               );
