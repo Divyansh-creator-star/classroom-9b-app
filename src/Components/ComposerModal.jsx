@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { SUBJECTS } from "../data/seed";
+import { isCloudinaryConfigured, uploadToCloudinary } from "../lib/cloudinary";
+import { classifyFile } from "../lib/fileHelpers";
 import { Icon } from "./Icon";
 
 const MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024;
@@ -37,12 +39,47 @@ export function ComposerModal({
   const inputRef = useRef(null);
   const isDoubt = type === "doubt";
 
+  async function prepareAttachments(fileList) {
+    const cloudReady = isCloudinaryConfigured();
+    const results = [];
+
+    for (const file of fileList) {
+      const baseMeta = {
+        name: file.name,
+        type: file.type || "application/octet-stream",
+        size: file.size,
+      };
+
+      if (cloudReady) {
+        try {
+          const uploaded = await uploadToCloudinary(file);
+          results.push({
+            ...baseMeta,
+            url: uploaded.url,
+            publicId: uploaded.publicId,
+            resourceType: uploaded.resourceType,
+          });
+          continue;
+        } catch {
+          // Fall back to local blob if upload fails
+        }
+      }
+
+      results.push({
+        ...baseMeta,
+        blob: file,
+      });
+    }
+
+    return results;
+  }
+
   async function submit(e) {
     e.preventDefault();
     if (submitting) return;
 
     if (!profile || !profile.name) {
-      return onNeedProfile();
+      return onNeedProfile?.();
     }
 
     if (title.trim().length < 3) {
@@ -63,16 +100,11 @@ export function ComposerModal({
       return setError("Attachments must be under 35 MB in total.");
     }
 
-    const prepared = files.map((file) => ({
-      name: file.name,
-      type: file.type || "application/octet-stream",
-      size: file.size,
-      blob: file,
-    }));
-
+    setError("");
     setSubmitting(true);
     try {
-      await onSave({
+      const prepared = await prepareAttachments(files);
+      await onSave?.({
         id: crypto.randomUUID(),
         type: isDoubt ? "doubt" : "work",
         subject,
@@ -84,7 +116,10 @@ export function ComposerModal({
         time: Date.now(),
         files: prepared,
         replies: [],
+        reactions: {},
       });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save your post.");
     } finally {
       setSubmitting(false);
     }
@@ -94,7 +129,7 @@ export function ComposerModal({
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) onClose?.();
       }}
     >
       <form className="composer-modal" onSubmit={submit}>
@@ -218,7 +253,7 @@ export function ComposerModal({
             {files.map((file, index) => (
               <span key={`${file.name}-${index}`}>
                 <Icon
-                  name={file.type?.startsWith("video/") ? "video" : "image"}
+                  name={classifyFile(file) === "video" ? "video" : "image"}
                   size={14}
                 />
 
