@@ -2072,6 +2072,66 @@ function Composer({
   );
 }
 
+function MobileBottomTabs({ page, onSelect }) {
+  const mainTabs = [
+    { id: "home", label: "Home", icon: "home" },
+    { id: "history", label: "Archive", icon: "book" },
+    { id: "doubts", label: "Doubts", icon: "question" },
+    { id: "chat", label: "Chat", icon: "send" },
+  ];
+
+  return (
+    <nav
+      className="mobile-bottom-tabs rgb-border"
+      aria-label="Quick section tabs"
+      style={{
+        position: "fixed",
+        left: 10,
+        right: 10,
+        bottom: "calc(10px + env(safe-area-inset-bottom, 0px))",
+        zIndex: 45,
+        display: "grid",
+        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+        gap: 6,
+        padding: 6,
+        borderRadius: 18,
+        backdropFilter: "blur(12px)",
+      }}
+    >
+      {mainTabs.map((item) => {
+        const active = page === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={active ? "mobile-tab-btn active rgb-pill" : "mobile-tab-btn"}
+            onClick={() => onSelect(item.id)}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 3,
+              minHeight: 46,
+              padding: "6px 4px",
+              borderRadius: 14,
+              border: "none",
+              background: active ? undefined : "transparent",
+              color: "inherit",
+              fontSize: 11,
+              fontWeight: active ? 700 : 500,
+              cursor: "pointer",
+            }}
+          >
+            <Icon name={item.icon} size={17} />
+            <span>{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 function App({ onOpenTeacherMode }) {
   const { theme, toggleTheme } = useTheme();
   const [config, setConfig] = useState(getClassConfig);
@@ -2869,7 +2929,7 @@ function App({ onOpenTeacherMode }) {
         </div>
       </aside>
 
-      <main className="main-content">
+      <main className="main-content" style={{ paddingBottom: 88 }}>
         <header className="topbar">
           <button
             type="button"
@@ -3340,6 +3400,8 @@ function App({ onOpenTeacherMode }) {
             )}
         </div>
       </main>
+
+      <MobileBottomTabs page={page} onSelect={navigateTo} />
 
       <aside className="right-rail">
         <div className="rail-title">
