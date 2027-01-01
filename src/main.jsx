@@ -49,7 +49,27 @@ const DEFAULT_HOLIDAYS = [
   { month: 11, day: 25, title: "Christmas Day", note: "Holiday" },
 ];
 
+const WEEKDAY_OPTIONS = [
+  { value: "", label: "Any day" },
+  { value: "1", label: "Monday" },
+  { value: "2", label: "Tuesday" },
+  { value: "3", label: "Wednesday" },
+  { value: "4", label: "Thursday" },
+  { value: "5", label: "Friday" },
+  { value: "6", label: "Saturday" },
+  { value: "0", label: "Sunday" },
+];
+
 const TODAY = new Date();
+
+function toLocalDateInput(timestamp) {
+  const d = new Date(Number(timestamp) || Date.now());
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 function sanitizeText(value, maxLen = 500) {
   if (typeof value !== "string") return "";
@@ -2169,6 +2189,9 @@ function App({ onOpenTeacherMode }) {
   const [page, setPage] = useState("home");
   const [subject, setSubject] = useState("All subjects");
   const [query, setQuery] = useState("");
+  const [archiveDate, setArchiveDate] = useState("");
+  const [archiveDay, setArchiveDay] = useState("");
+  const [archiveRange, setArchiveRange] = useState("all");
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
   const [activeFile, setActiveFile] = useState(null);
@@ -2346,6 +2369,12 @@ function App({ onOpenTeacherMode }) {
       : turnRoll + 1
     : 1;
 
+  function resetArchiveFilters() {
+    setArchiveDate("");
+    setArchiveDay("");
+    setArchiveRange("all");
+  }
+
   function navigateTo(targetPage) {
     setPage(targetPage);
     if (
@@ -2354,6 +2383,9 @@ function App({ onOpenTeacherMode }) {
       targetPage === "doubts"
     ) {
       setSubject("All subjects");
+    }
+    if (targetPage !== "history") {
+      resetArchiveFilters();
     }
     setDrawerOpen(false);
   }
@@ -2436,6 +2468,9 @@ function App({ onOpenTeacherMode }) {
 
   const visibleEntries = useMemo(() => {
     const cleanQuery = sanitizeText(query, 80).toLowerCase();
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+
     return entries.filter((entry) => {
       const matchesPage =
         page === "doubts" ? entry.type === "doubt" : entry.type === "work";
@@ -2443,9 +2478,48 @@ function App({ onOpenTeacherMode }) {
         subject === "All subjects" || entry.subject === subject;
       const text =
         `${entry.title} ${entry.body} ${entry.subject} ${entry.name}`.toLowerCase();
-      return matchesPage && matchesSubject && text.includes(cleanQuery);
+      if (!matchesPage || !matchesSubject || !text.includes(cleanQuery)) {
+        return false;
+      }
+
+      if (page !== "history") return true;
+
+      const entryTime = Number(entry.time) || 0;
+      const entryDateObj = new Date(entryTime);
+
+      if (archiveDate && toLocalDateInput(entryTime) !== archiveDate) {
+        return false;
+      }
+
+      if (archiveDay !== "" && String(entryDateObj.getDay()) !== archiveDay) {
+        return false;
+      }
+
+      if (archiveRange === "today") {
+        if (toLocalDateInput(entryTime) !== toLocalDateInput(now)) {
+          return false;
+        }
+      } else if (archiveRange === "7d") {
+        if (now - entryTime > 7 * dayMs) return false;
+      } else if (archiveRange === "30d") {
+        if (now - entryTime > 30 * dayMs) return false;
+      }
+
+      return true;
     });
-  }, [entries, page, subject, query]);
+  }, [
+    entries,
+    page,
+    subject,
+    query,
+    archiveDate,
+    archiveDay,
+    archiveRange,
+  ]);
+
+  const hasArchiveFilters =
+    page === "history" &&
+    Boolean(archiveDate || archiveDay !== "" || archiveRange !== "all");
 
   async function addEntry(entry) {
     if (!isSignedIn) return;
@@ -2795,6 +2869,7 @@ function App({ onOpenTeacherMode }) {
             onClick={() => {
               setPage("home");
               setSubject("All subjects");
+              resetArchiveFilters();
             }}
           >
             <Icon name="home" /> Overview
@@ -2820,6 +2895,7 @@ function App({ onOpenTeacherMode }) {
             onClick={() => {
               setPage("doubts");
               setSubject("All subjects");
+              resetArchiveFilters();
             }}
           >
             <Icon name="question" /> Doubt corner
@@ -3264,9 +3340,11 @@ function App({ onOpenTeacherMode }) {
                             ? "The classwork archive"
                             : `Latest from ${classLabel}`}
                         <span className="heading-count">
-                          {page === "doubts"
-                            ? doubtEntries.length
-                            : workEntries.length}
+                          {page === "history" && hasArchiveFilters
+                            ? visibleEntries.length
+                            : page === "doubts"
+                              ? doubtEntries.length
+                              : workEntries.length}
                         </span>
                       </h2>
                     </div>
@@ -3312,6 +3390,123 @@ function App({ onOpenTeacherMode }) {
                       <kbd>⌘ K</kbd>
                     </label>
                   </div>
+
+                  {page === "history" && (
+                    <div
+                      className="archive-filter-bar rgb-border"
+                      role="region"
+                      aria-label="Work archive date and day filters"
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 10,
+                        alignItems: "center",
+                        padding: 12,
+                        borderRadius: 14,
+                        marginBottom: 14,
+                      }}
+                    >
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>Date</span>
+                        <input
+                          type="date"
+                          aria-label="Filter archive by exact date"
+                          value={archiveDate}
+                          onChange={(e) => {
+                            setArchiveDate(e.target.value);
+                            if (e.target.value) setArchiveRange("all");
+                          }}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: 10,
+                            border: "1px solid currentColor",
+                            background: "transparent",
+                            color: "inherit",
+                          }}
+                        />
+                      </label>
+
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>Day</span>
+                        <select
+                          aria-label="Filter archive by day of week"
+                          value={archiveDay}
+                          onChange={(e) => setArchiveDay(e.target.value)}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: 10,
+                            border: "1px solid currentColor",
+                            background: "transparent",
+                            color: "inherit",
+                          }}
+                        >
+                          {WEEKDAY_OPTIONS.map((opt) => (
+                            <option key={opt.label} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 6,
+                        }}
+                      >
+                        {[
+                          { id: "all", label: "All dates" },
+                          { id: "today", label: "Today" },
+                          { id: "7d", label: "Last 7 days" },
+                          { id: "30d", label: "Last 30 days" },
+                        ].map((preset) => {
+                          const active = archiveRange === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              className={
+                                active
+                                  ? "subject-tab selected rgb-pill"
+                                  : "subject-tab"
+                              }
+                              onClick={() => {
+                                setArchiveRange(preset.id);
+                                if (preset.id !== "all") setArchiveDate("");
+                              }}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {hasArchiveFilters && (
+                        <button
+                          type="button"
+                          className="text-button rgb-border"
+                          onClick={resetArchiveFilters}
+                        >
+                          Reset filters
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="entry-list">
                     {loading ? (
@@ -3359,26 +3554,36 @@ function App({ onOpenTeacherMode }) {
                           />
                         </span>
                         <strong>
-                          {query
+                          {query || hasArchiveFilters
                             ? "No matches this time."
                             : page === "doubts"
                               ? "No doubts in this subject yet."
                               : "A fresh page, waiting for your class."}
                         </strong>
                         <span>
-                          {query
-                            ? "Try a different search or subject."
+                          {query || hasArchiveFilters
+                            ? "Try a different date, day, subject, or search."
                             : "Be the first to share something with your class."}
                         </span>
-                        <button
-                          type="button"
-                          className="text-button rgb-border"
-                          onClick={() =>
-                            openComposer(page === "doubts" ? "doubt" : "work")
-                          }
-                        >
-                          <Icon name="plus" size={16} /> Create a post
-                        </button>
+                        {hasArchiveFilters ? (
+                          <button
+                            type="button"
+                            className="text-button rgb-border"
+                            onClick={resetArchiveFilters}
+                          >
+                            Reset date &amp; day filters
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-button rgb-border"
+                            onClick={() =>
+                              openComposer(page === "doubts" ? "doubt" : "work")
+                            }
+                          >
+                            <Icon name="plus" size={16} /> Create a post
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
