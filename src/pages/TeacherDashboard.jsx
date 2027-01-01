@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { useTheme } from "../hooks/useTheme";
+import { useAppUpdate } from "../hooks/useAppUpdate";
 import {
   subscribeCollection,
   saveSettingsDoc,
@@ -423,12 +424,22 @@ export function TeacherPasswordGate({ onUnlocked, onCancel }) {
 
 export default function TeacherDashboard({ onOpenStudentBoard }) {
   const { theme, toggleTheme } = useTheme();
+  const {
+    latestBuild,
+    updateAvailable,
+    checking: checkingUpdate,
+    updating: applyingUpdate,
+    checkForUpdate,
+    performUpdate,
+  } = useAppUpdate();
+
   const [config, setConfig] = useState(loadConfig);
   const [entries, setEntries] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [tab, setTab] = useState("overview");
   const [statusMsg, setStatusMsg] = useState("");
   const [saving, setSaving] = useState(false);
+  const [noUpdateOpen, setNoUpdateOpen] = useState(false);
 
   const [classNameInput, setClassNameInput] = useState(config.className);
   const [sectionNameInput, setSectionNameInput] = useState(config.sectionName);
@@ -519,6 +530,19 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
     }, 3200);
   }
 
+  async function handleUpdateApp() {
+    if (updateAvailable) {
+      await performUpdate();
+      return;
+    }
+    const foundNew = await checkForUpdate();
+    if (foundNew) {
+      await performUpdate();
+    } else {
+      setNoUpdateOpen(true);
+    }
+  }
+
   async function persistConfig(nextRaw) {
     const normalized = normalizeConfig(nextRaw);
     setSaving(true);
@@ -536,6 +560,14 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
 
   const classLabel = useMemo(() => formatClassLabel(config), [config]);
   const todayTurn = useMemo(() => computeTurnInfo(config, new Date()), [config]);
+
+  const updateButtonLabel = applyingUpdate
+    ? "Updating..."
+    : checkingUpdate
+      ? "Checking..."
+      : updateAvailable
+        ? `Update App${latestBuild?.shortSha ? ` (${latestBuild.shortSha})` : " (New)"}`
+        : "Update App";
 
   async function handleSaveClassSettings(e) {
     e.preventDefault();
@@ -810,6 +842,15 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
 
+          <button
+            type="button"
+            className="text-button rgb-border"
+            disabled={checkingUpdate || applyingUpdate}
+            onClick={handleUpdateApp}
+          >
+            {updateButtonLabel}
+          </button>
+
           {onOpenStudentBoard && (
             <button
               type="button"
@@ -825,6 +866,28 @@ export default function TeacherDashboard({ onOpenStudentBoard }) {
       {statusMsg && (
         <div className="teacher-banner rgb-border" role="status">
           {statusMsg}
+        </div>
+      )}
+
+      {noUpdateOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setNoUpdateOpen(false);
+          }}
+        >
+          <div className="profile-modal" role="dialog" aria-modal="true">
+            <span className="eyebrow">APP UPDATE CHECK</span>
+            <h2 className="rgb-text">No update available.</h2>
+            <p>You are already running the latest version of the app.</p>
+            <button
+              type="button"
+              className="primary-button modal-submit rgb-pill"
+              onClick={() => setNoUpdateOpen(false)}
+            >
+              OK
+            </button>
+          </div>
         </div>
       )}
 
