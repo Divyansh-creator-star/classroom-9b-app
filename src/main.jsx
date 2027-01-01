@@ -2193,6 +2193,7 @@ function App({ onOpenTeacherMode }) {
   const [archiveDate, setArchiveDate] = useState("");
   const [archiveDay, setArchiveDay] = useState("");
   const [archiveRange, setArchiveRange] = useState("all");
+  const [dayMenuOpen, setDayMenuOpen] = useState(false);
   const [focusedFilterField, setFocusedFilterField] = useState("");
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
@@ -2212,6 +2213,7 @@ function App({ onOpenTeacherMode }) {
   } = useAppUpdate();
 
   const searchInputRef = useRef(null);
+  const dayDropdownRef = useRef(null);
 
   const canManageSubjects = isTeacherUnlocked();
   const subjects = Array.isArray(config.subjects) ? config.subjects : [];
@@ -2229,6 +2231,33 @@ function App({ onOpenTeacherMode }) {
       setNoUpdatePopup(true);
     }
   }
+
+  useEffect(() => {
+    if (!dayMenuOpen) return;
+    function handleOutside(e) {
+      if (
+        dayDropdownRef.current &&
+        !dayDropdownRef.current.contains(e.target)
+      ) {
+        setDayMenuOpen(false);
+        setFocusedFilterField("");
+      }
+    }
+    function handleEsc(e) {
+      if (e.key === "Escape") {
+        setDayMenuOpen(false);
+        setFocusedFilterField("");
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside, { passive: true });
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [dayMenuOpen]);
 
   useEffect(() => {
     if (subject !== "All subjects" && !subjects.includes(subject)) {
@@ -2375,6 +2404,7 @@ function App({ onOpenTeacherMode }) {
     setArchiveDate("");
     setArchiveDay("");
     setArchiveRange("all");
+    setDayMenuOpen(false);
   }
 
   function navigateTo(targetPage) {
@@ -2711,12 +2741,15 @@ function App({ onOpenTeacherMode }) {
                 ? "Teacher corner"
                 : "Overview";
 
+  const selectedDayLabel =
+    WEEKDAY_OPTIONS.find((opt) => opt.value === archiveDay)?.label || "Any day";
+
   const getFilterControlSurface = (fieldKey, isActive = false) => {
     const isFocused = focusedFilterField === fieldKey;
     if (isActive) {
       return {
         background: isDark
-          ? "linear-gradient(120deg, rgba(56, 189, 248, 0.24), rgba(168, 85, 247, 0.24))"
+          ? "linear-gradient(120deg, rgba(56, 189, 248, 0.25), rgba(168, 85, 247, 0.25))"
           : "linear-gradient(120deg, rgba(59, 130, 246, 0.16), rgba(16, 185, 129, 0.16))",
         color: isDark ? "#f8fafc" : "#0f172a",
         boxShadow: isDark
@@ -2739,7 +2772,7 @@ function App({ onOpenTeacherMode }) {
 
     return {
       background: isDark
-        ? "rgba(15, 23, 42, 0.88)"
+        ? "rgba(15, 23, 42, 0.9)"
         : "rgba(248, 250, 252, 0.95)",
       color: isDark ? "#e2e8f0" : "#1e293b",
       boxShadow: isDark
@@ -3444,10 +3477,10 @@ function App({ onOpenTeacherMode }) {
                         borderRadius: 16,
                         marginBottom: 14,
                         background: isDark
-                          ? "rgba(15, 23, 42, 0.78)"
-                          : "rgba(255, 255, 255, 0.9)",
+                          ? "rgba(15, 23, 42, 0.82)"
+                          : "rgba(255, 255, 255, 0.92)",
                         boxShadow: isDark
-                          ? "0 8px 24px rgba(0, 0, 0, 0.38)"
+                          ? "0 8px 24px rgba(0, 0, 0, 0.4)"
                           : "0 6px 18px rgba(15, 23, 42, 0.08)",
                       }}
                     >
@@ -3484,47 +3517,130 @@ function App({ onOpenTeacherMode }) {
                         />
                       </label>
 
-                      <label
+                      <div
+                        ref={dayDropdownRef}
                         style={{
-                          display: "flex",
+                          position: "relative",
+                          display: "inline-flex",
                           alignItems: "center",
                           gap: 6,
                           fontSize: 13,
                         }}
                       >
                         <span className={isDark ? "rgb-text" : ""}>Day</span>
-                        <select
+                        <button
+                          type="button"
                           className="rgb-border"
+                          aria-haspopup="listbox"
+                          aria-expanded={dayMenuOpen}
                           aria-label="Filter archive by day of week"
-                          value={archiveDay}
                           onFocus={() => setFocusedFilterField("day")}
-                          onBlur={() => setFocusedFilterField("")}
-                          onChange={(e) => setArchiveDay(e.target.value)}
+                          onBlur={() => {
+                            if (!dayMenuOpen) setFocusedFilterField("");
+                          }}
+                          onClick={() => {
+                            setDayMenuOpen((prev) => !prev);
+                            setFocusedFilterField("day");
+                          }}
                           style={{
-                            padding: "6px 10px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 8,
+                            padding: "6px 12px",
                             borderRadius: 10,
                             outline: "none",
-                            colorScheme: isDark ? "dark" : "light",
+                            fontSize: 13,
+                            fontWeight: 500,
+                            cursor: "pointer",
                             ...getFilterControlSurface(
                               "day",
-                              archiveDay !== "",
+                              archiveDay !== "" || dayMenuOpen,
                             ),
                           }}
                         >
-                          {WEEKDAY_OPTIONS.map((opt) => (
-                            <option
-                              key={opt.label}
-                              value={opt.value}
-                              style={{
-                                background: isDark ? "#0f172a" : "#ffffff",
-                                color: isDark ? "#f8fafc" : "#0f172a",
-                              }}
-                            >
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                          <span>{selectedDayLabel}</span>
+                          <span aria-hidden="true" style={{ fontSize: 11 }}>
+                            {dayMenuOpen ? "▲" : "▼"}
+                          </span>
+                        </button>
+
+                        {dayMenuOpen && (
+                          <div
+                            role="listbox"
+                            aria-label="Select day of week"
+                            className="rgb-border"
+                            style={{
+                              position: "absolute",
+                              top: "calc(100% + 6px)",
+                              left: 34,
+                              zIndex: 60,
+                              minWidth: 168,
+                              padding: 6,
+                              borderRadius: 14,
+                              background: isDark ? "#090d16" : "#ffffff",
+                              color: isDark ? "#f8fafc" : "#0f172a",
+                              boxShadow: isDark
+                                ? "0 14px 32px rgba(0, 0, 0, 0.72)"
+                                : "0 12px 28px rgba(15, 23, 42, 0.16)",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 3,
+                            }}
+                          >
+                            {WEEKDAY_OPTIONS.map((opt) => {
+                              const isSelected = archiveDay === opt.value;
+                              return (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  className={
+                                    isSelected
+                                      ? "rgb-pill"
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    setArchiveDay(opt.value);
+                                    setDayMenuOpen(false);
+                                    setFocusedFilterField("");
+                                  }}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    width: "100%",
+                                    padding: "8px 10px",
+                                    borderRadius: 10,
+                                    border: "none",
+                                    textAlign: "left",
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? 700 : 500,
+                                    cursor: "pointer",
+                                    background: isSelected
+                                      ? undefined
+                                      : isDark
+                                        ? "rgba(15, 23, 42, 0.9)"
+                                        : "rgba(248, 250, 252, 0.95)",
+                                    color: isSelected
+                                      ? isDark
+                                        ? "#ffffff"
+                                        : "#0f172a"
+                                      : isDark
+                                        ? "#e2e8f0"
+                                        : "#1e293b",
+                                  }}
+                                >
+                                  <span>{opt.label}</span>
+                                  {isSelected && (
+                                    <Icon name="check" size={14} />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
 
                       <div
                         style={{
