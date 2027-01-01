@@ -28,7 +28,10 @@ export async function uploadToCloudinary(file) {
   });
 
   if (!response.ok) {
-    throw new Error("Cloudinary upload failed.");
+    const info = await response.json().catch(() => null);
+    throw new Error(
+      `Upload failed: ${info?.error?.message || `status ${response.status}`}`,
+    );
   }
 
   const data = await response.json();
