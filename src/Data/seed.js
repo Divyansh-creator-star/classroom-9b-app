@@ -26,6 +26,8 @@ export const SEED_POSTS = [
     roll: 11,
     time: Date.now() - 1000 * 60 * 28,
     files: [],
+    replies: [],
+    reactions: {},
   },
   {
     id: "demo-2",
@@ -37,6 +39,8 @@ export const SEED_POSTS = [
     roll: 12,
     time: Date.now() - 1000 * 60 * 95,
     files: [],
+    replies: [],
+    reactions: {},
   },
   {
     id: "demo-3",
@@ -48,5 +52,6 @@ export const SEED_POSTS = [
     roll: 8,
     time: Date.now() - 1000 * 60 * 140,
     replies: [],
+    reactions: {},
   },
 ];
