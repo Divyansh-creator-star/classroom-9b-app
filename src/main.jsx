@@ -2154,6 +2154,7 @@ function MobileBottomTabs({ page, onSelect }) {
 
 function App({ onOpenTeacherMode }) {
   const { theme, toggleTheme } = useTheme();
+  const isDark = theme === "dark";
   const [config, setConfig] = useState(getClassConfig);
   const classLabel = useMemo(() => formatClassLabel(config), [config]);
 
@@ -3402,8 +3403,14 @@ function App({ onOpenTeacherMode }) {
                         gap: 10,
                         alignItems: "center",
                         padding: 12,
-                        borderRadius: 14,
+                        borderRadius: 16,
                         marginBottom: 14,
+                        background: isDark
+                          ? "rgba(15, 23, 42, 0.72)"
+                          : "rgba(255, 255, 255, 0.88)",
+                        boxShadow: isDark
+                          ? "0 8px 24px rgba(0, 0, 0, 0.35)"
+                          : "0 6px 18px rgba(15, 23, 42, 0.08)",
                       }}
                     >
                       <label
@@ -3414,9 +3421,10 @@ function App({ onOpenTeacherMode }) {
                           fontSize: 13,
                         }}
                       >
-                        <span>Date</span>
+                        <span className={isDark ? "rgb-text" : ""}>Date</span>
                         <input
                           type="date"
+                          className="rgb-border"
                           aria-label="Filter archive by exact date"
                           value={archiveDate}
                           onChange={(e) => {
@@ -3426,9 +3434,11 @@ function App({ onOpenTeacherMode }) {
                           style={{
                             padding: "6px 10px",
                             borderRadius: 10,
-                            border: "1px solid currentColor",
-                            background: "transparent",
+                            background: isDark
+                              ? "rgba(2, 6, 23, 0.65)"
+                              : "rgba(248, 250, 252, 0.95)",
                             color: "inherit",
+                            colorScheme: isDark ? "dark" : "light",
                           }}
                         />
                       </label>
@@ -3441,17 +3451,20 @@ function App({ onOpenTeacherMode }) {
                           fontSize: 13,
                         }}
                       >
-                        <span>Day</span>
+                        <span className={isDark ? "rgb-text" : ""}>Day</span>
                         <select
+                          className="rgb-border"
                           aria-label="Filter archive by day of week"
                           value={archiveDay}
                           onChange={(e) => setArchiveDay(e.target.value)}
                           style={{
                             padding: "6px 10px",
                             borderRadius: 10,
-                            border: "1px solid currentColor",
-                            background: "transparent",
+                            background: isDark
+                              ? "rgba(2, 6, 23, 0.65)"
+                              : "rgba(248, 250, 252, 0.95)",
                             color: "inherit",
+                            colorScheme: isDark ? "dark" : "light",
                           }}
                         >
                           {WEEKDAY_OPTIONS.map((opt) => (
@@ -3483,7 +3496,16 @@ function App({ onOpenTeacherMode }) {
                               className={
                                 active
                                   ? "subject-tab selected rgb-pill"
-                                  : "subject-tab"
+                                  : "subject-tab rgb-border"
+                              }
+                              style={
+                                !active
+                                  ? {
+                                      background: isDark
+                                        ? "rgba(30, 41, 59, 0.55)"
+                                        : "rgba(241, 245, 249, 0.9)",
+                                    }
+                                  : undefined
                               }
                               onClick={() => {
                                 setArchiveRange(preset.id);
@@ -3500,6 +3522,11 @@ function App({ onOpenTeacherMode }) {
                         <button
                           type="button"
                           className="text-button rgb-border"
+                          style={{
+                            background: isDark
+                              ? "rgba(30, 41, 59, 0.65)"
+                              : "rgba(255, 255, 255, 0.95)",
+                          }}
                           onClick={resetArchiveFilters}
                         >
                           Reset filters
