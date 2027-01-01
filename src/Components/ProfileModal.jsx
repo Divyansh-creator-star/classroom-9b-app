@@ -83,6 +83,7 @@ export function ProfileModal({
       img.onerror = () => setError("Could not load that image.");
       img.src = reader.result;
     };
+    reader.onerror = () => setError("Could not read that file.");
     reader.readAsDataURL(file);
   }
 
@@ -109,7 +110,12 @@ export function ProfileModal({
   }
 
   return (
-    <div className="modal-backdrop">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
       <form className="profile-modal" onSubmit={handleSubmit}>
         <button
           type="button"
