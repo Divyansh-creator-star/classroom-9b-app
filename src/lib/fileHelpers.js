@@ -30,7 +30,9 @@ export function saveLocalFileState(file, state) {
 export function clearLocalFileState(file) {
   try {
     localStorage.removeItem(`${STORAGE_PREFIX}${getFileKey(file)}`);
-  } catch {}
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 export function getFileExtension(file) {
@@ -103,6 +105,8 @@ export function classifyFile(file) {
 export function triggerDownload(hrefOrBlob, filename = "download") {
   const isBlob = hrefOrBlob instanceof Blob;
   const url = isBlob ? URL.createObjectURL(hrefOrBlob) : hrefOrBlob;
+  if (!url) return;
+
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
