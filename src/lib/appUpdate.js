@@ -21,7 +21,9 @@ function getBuildCandidateUrls() {
       ? pathname
       : pathname.slice(0, pathname.lastIndexOf("/") + 1) || "/";
     urls.add(`${dirPath}version.json?${bust}`);
-  } catch {}
+  } catch {
+    // Ignore window location errors
+  }
 
   return Array.from(urls);
 }
@@ -110,7 +112,9 @@ export function setStoredBuildVersion(version) {
     if (clean) {
       localStorage.setItem(CURRENT_BUILD_KEY, clean);
     }
-  } catch {}
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export async function applyAppUpdate(nextVersion) {
@@ -124,14 +128,18 @@ export async function applyAppUpdate(nextVersion) {
     try {
       const registrations = await navigator.serviceWorker.getRegistrations();
       await Promise.all(registrations.map((reg) => reg.unregister()));
-    } catch {}
+    } catch {
+      // Ignore service worker unregister errors
+    }
   }
 
   if (typeof window !== "undefined" && "caches" in window) {
     try {
       const keys = await caches.keys();
       await Promise.all(keys.map((key) => caches.delete(key)));
-    } catch {}
+    } catch {
+      // Ignore cache delete errors
+    }
   }
 
   try {
