@@ -3077,7 +3077,7 @@ function App({ onOpenTeacherMode }) {
         </div>
       </aside>
 
-      <main className="main-content" style={{ paddingBottom: 88 }}>
+      <main className="main-content" style={{ paddingBottom: 88, overflow: "visible" }}>
         <header className="topbar">
           <button
             type="button"
@@ -3110,7 +3110,10 @@ function App({ onOpenTeacherMode }) {
           </div>
         </header>
 
-        <div className={`page-wrap ${page === "dates" ? "dates-page" : ""}`}>
+        <div
+          className={`page-wrap ${page === "dates" ? "dates-page" : ""}`}
+          style={{ overflow: "visible" }}
+        >
           {page === "dates" && (
             <>
               <section className="subpage-heading">
@@ -3395,7 +3398,7 @@ function App({ onOpenTeacherMode }) {
                   </section>
                 )}
 
-                <section className="feed-section">
+                <section className="feed-section" style={{ overflow: "visible" }}>
                   <div className="section-heading">
                     <div>
                       <span className="section-overline">
@@ -3469,6 +3472,9 @@ function App({ onOpenTeacherMode }) {
                       role="region"
                       aria-label="Work archive date and day filters"
                       style={{
+                        position: "relative",
+                        zIndex: 40,
+                        overflow: "visible",
                         display: "flex",
                         flexWrap: "wrap",
                         gap: 10,
@@ -3477,10 +3483,10 @@ function App({ onOpenTeacherMode }) {
                         borderRadius: 16,
                         marginBottom: 14,
                         background: isDark
-                          ? "rgba(15, 23, 42, 0.82)"
-                          : "rgba(255, 255, 255, 0.92)",
+                          ? "rgba(15, 23, 42, 0.88)"
+                          : "rgba(255, 255, 255, 0.94)",
                         boxShadow: isDark
-                          ? "0 8px 24px rgba(0, 0, 0, 0.4)"
+                          ? "0 8px 24px rgba(0, 0, 0, 0.45)"
                           : "0 6px 18px rgba(15, 23, 42, 0.08)",
                       }}
                     >
@@ -3521,6 +3527,7 @@ function App({ onOpenTeacherMode }) {
                         ref={dayDropdownRef}
                         style={{
                           position: "relative",
+                          zIndex: 60,
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 6,
@@ -3570,21 +3577,24 @@ function App({ onOpenTeacherMode }) {
                             aria-label="Select day of week"
                             className="rgb-border"
                             style={{
-                              position: "absolute",
-                              top: "calc(100% + 6px)",
-                              left: 34,
-                              zIndex: 60,
-                              minWidth: 168,
-                              padding: 6,
-                              borderRadius: 14,
+                              position: "fixed",
+                              left: 18,
+                              right: 18,
+                              top: "50%",
+                              transform: "translateY(-50%)",
+                              maxWidth: 340,
+                              margin: "0 auto",
+                              zIndex: 999,
+                              padding: 8,
+                              borderRadius: 16,
                               background: isDark ? "#090d16" : "#ffffff",
                               color: isDark ? "#f8fafc" : "#0f172a",
                               boxShadow: isDark
-                                ? "0 14px 32px rgba(0, 0, 0, 0.72)"
-                                : "0 12px 28px rgba(15, 23, 42, 0.16)",
+                                ? "0 18px 42px rgba(0, 0, 0, 0.85)"
+                                : "0 14px 32px rgba(15, 23, 42, 0.22)",
                               display: "flex",
                               flexDirection: "column",
-                              gap: 3,
+                              gap: 4,
                             }}
                           >
                             {WEEKDAY_OPTIONS.map((opt) => {
@@ -3596,9 +3606,7 @@ function App({ onOpenTeacherMode }) {
                                   role="option"
                                   aria-selected={isSelected}
                                   className={
-                                    isSelected
-                                      ? "rgb-pill"
-                                      : undefined
+                                    isSelected ? "rgb-pill" : undefined
                                   }
                                   onClick={() => {
                                     setArchiveDay(opt.value);
@@ -3610,8 +3618,8 @@ function App({ onOpenTeacherMode }) {
                                     alignItems: "center",
                                     justifyContent: "space-between",
                                     width: "100%",
-                                    padding: "8px 10px",
-                                    borderRadius: 10,
+                                    padding: "9px 12px",
+                                    borderRadius: 11,
                                     border: "none",
                                     textAlign: "left",
                                     fontSize: 13,
@@ -3620,8 +3628,8 @@ function App({ onOpenTeacherMode }) {
                                     background: isSelected
                                       ? undefined
                                       : isDark
-                                        ? "rgba(15, 23, 42, 0.9)"
-                                        : "rgba(248, 250, 252, 0.95)",
+                                        ? "rgba(15, 23, 42, 0.92)"
+                                        : "rgba(248, 250, 252, 0.96)",
                                     color: isSelected
                                       ? isDark
                                         ? "#ffffff"
@@ -3709,7 +3717,7 @@ function App({ onOpenTeacherMode }) {
                     </div>
                   )}
 
-                  <div className="entry-list">
+                  <div className="entry-list" style={{ position: "relative", zIndex: 1 }}>
                     {loading ? (
                       <FeedSkeletonList count={2} />
                     ) : visibleEntries.length > 0 ? (
