@@ -2193,6 +2193,7 @@ function App({ onOpenTeacherMode }) {
   const [archiveDate, setArchiveDate] = useState("");
   const [archiveDay, setArchiveDay] = useState("");
   const [archiveRange, setArchiveRange] = useState("all");
+  const [focusedFilterField, setFocusedFilterField] = useState("");
   const [showComposer, setShowComposer] = useState(false);
   const [composeType, setComposeType] = useState("work");
   const [activeFile, setActiveFile] = useState(null);
@@ -2709,6 +2710,43 @@ function App({ onOpenTeacherMode }) {
               : page === "teachers"
                 ? "Teacher corner"
                 : "Overview";
+
+  const getFilterControlSurface = (fieldKey, isActive = false) => {
+    const isFocused = focusedFilterField === fieldKey;
+    if (isActive) {
+      return {
+        background: isDark
+          ? "linear-gradient(120deg, rgba(56, 189, 248, 0.24), rgba(168, 85, 247, 0.24))"
+          : "linear-gradient(120deg, rgba(59, 130, 246, 0.16), rgba(16, 185, 129, 0.16))",
+        color: isDark ? "#f8fafc" : "#0f172a",
+        boxShadow: isDark
+          ? "0 0 0 1px rgba(125, 211, 252, 0.45), 0 4px 14px rgba(15, 23, 42, 0.55)"
+          : "0 0 0 1px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(15, 23, 42, 0.1)",
+      };
+    }
+
+    if (isFocused) {
+      return {
+        background: isDark
+          ? "rgba(30, 41, 59, 0.96)"
+          : "rgba(255, 255, 255, 0.98)",
+        color: isDark ? "#f8fafc" : "#0f172a",
+        boxShadow: isDark
+          ? "0 0 0 2px rgba(168, 85, 247, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5)"
+          : "0 0 0 2px rgba(59, 130, 246, 0.35), 0 6px 16px rgba(15, 23, 42, 0.1)",
+      };
+    }
+
+    return {
+      background: isDark
+        ? "rgba(15, 23, 42, 0.88)"
+        : "rgba(248, 250, 252, 0.95)",
+      color: isDark ? "#e2e8f0" : "#1e293b",
+      boxShadow: isDark
+        ? "0 2px 8px rgba(0, 0, 0, 0.35)"
+        : "0 2px 8px rgba(15, 23, 42, 0.05)",
+    };
+  };
 
   return (
     <div className="app-shell">
@@ -3406,10 +3444,10 @@ function App({ onOpenTeacherMode }) {
                         borderRadius: 16,
                         marginBottom: 14,
                         background: isDark
-                          ? "rgba(15, 23, 42, 0.72)"
-                          : "rgba(255, 255, 255, 0.88)",
+                          ? "rgba(15, 23, 42, 0.78)"
+                          : "rgba(255, 255, 255, 0.9)",
                         boxShadow: isDark
-                          ? "0 8px 24px rgba(0, 0, 0, 0.35)"
+                          ? "0 8px 24px rgba(0, 0, 0, 0.38)"
                           : "0 6px 18px rgba(15, 23, 42, 0.08)",
                       }}
                     >
@@ -3427,6 +3465,8 @@ function App({ onOpenTeacherMode }) {
                           className="rgb-border"
                           aria-label="Filter archive by exact date"
                           value={archiveDate}
+                          onFocus={() => setFocusedFilterField("date")}
+                          onBlur={() => setFocusedFilterField("")}
                           onChange={(e) => {
                             setArchiveDate(e.target.value);
                             if (e.target.value) setArchiveRange("all");
@@ -3434,11 +3474,12 @@ function App({ onOpenTeacherMode }) {
                           style={{
                             padding: "6px 10px",
                             borderRadius: 10,
-                            background: isDark
-                              ? "rgba(2, 6, 23, 0.65)"
-                              : "rgba(248, 250, 252, 0.95)",
-                            color: "inherit",
+                            outline: "none",
                             colorScheme: isDark ? "dark" : "light",
+                            ...getFilterControlSurface(
+                              "date",
+                              Boolean(archiveDate),
+                            ),
                           }}
                         />
                       </label>
@@ -3456,19 +3497,29 @@ function App({ onOpenTeacherMode }) {
                           className="rgb-border"
                           aria-label="Filter archive by day of week"
                           value={archiveDay}
+                          onFocus={() => setFocusedFilterField("day")}
+                          onBlur={() => setFocusedFilterField("")}
                           onChange={(e) => setArchiveDay(e.target.value)}
                           style={{
                             padding: "6px 10px",
                             borderRadius: 10,
-                            background: isDark
-                              ? "rgba(2, 6, 23, 0.65)"
-                              : "rgba(248, 250, 252, 0.95)",
-                            color: "inherit",
+                            outline: "none",
                             colorScheme: isDark ? "dark" : "light",
+                            ...getFilterControlSurface(
+                              "day",
+                              archiveDay !== "",
+                            ),
                           }}
                         >
                           {WEEKDAY_OPTIONS.map((opt) => (
-                            <option key={opt.label} value={opt.value}>
+                            <option
+                              key={opt.label}
+                              value={opt.value}
+                              style={{
+                                background: isDark ? "#0f172a" : "#ffffff",
+                                color: isDark ? "#f8fafc" : "#0f172a",
+                              }}
+                            >
                               {opt.label}
                             </option>
                           ))}
@@ -3498,14 +3549,21 @@ function App({ onOpenTeacherMode }) {
                                   ? "subject-tab selected rgb-pill"
                                   : "subject-tab rgb-border"
                               }
+                              onFocus={() =>
+                                setFocusedFilterField(`range-${preset.id}`)
+                              }
+                              onBlur={() => setFocusedFilterField("")}
                               style={
                                 !active
                                   ? {
-                                      background: isDark
-                                        ? "rgba(30, 41, 59, 0.55)"
-                                        : "rgba(241, 245, 249, 0.9)",
+                                      ...getFilterControlSurface(
+                                        `range-${preset.id}`,
+                                        false,
+                                      ),
                                     }
-                                  : undefined
+                                  : {
+                                      color: isDark ? "#ffffff" : "#0f172a",
+                                    }
                               }
                               onClick={() => {
                                 setArchiveRange(preset.id);
@@ -3522,10 +3580,10 @@ function App({ onOpenTeacherMode }) {
                         <button
                           type="button"
                           className="text-button rgb-border"
+                          onFocus={() => setFocusedFilterField("reset")}
+                          onBlur={() => setFocusedFilterField("")}
                           style={{
-                            background: isDark
-                              ? "rgba(30, 41, 59, 0.65)"
-                              : "rgba(255, 255, 255, 0.95)",
+                            ...getFilterControlSurface("reset", false),
                           }}
                           onClick={resetArchiveFilters}
                         >
