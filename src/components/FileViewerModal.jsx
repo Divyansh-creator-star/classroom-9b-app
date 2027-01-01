@@ -570,6 +570,24 @@ export default function FileViewerModal({ file, onClose }) {
     }
   }
 
+  // Fit the picture inside the viewing area (also when rotated)
+  const [natural, setNatural] = useState({ w: 0, h: 0 });
+  const [stage, setStage] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => setStage({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [file]);
+
+  useEffect(() => {
+    syncCanvasResolution();
+  }, [natural, stage, syncCanvasResolution]);
+
   if (!file) return null;
 
   return (
@@ -659,24 +677,4 @@ export default function FileViewerModal({ file, onClose }) {
               onClick={toggleFullscreen}
               style={dangerBtnStyle}
             >
-              Exit Full Screen
-            </button>
-          </div>
-        ) : (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 6,
-              padding: "16px 12px 10px",
-              background: "#1e293b",
-              borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
-            }}
-          >
-            <div style={{ minWidth: 0, flex: "1 1 160px" }}>
-              <div
-                style={{
-                  fontWeight: 600,
-  
+              Exit Full Scree
