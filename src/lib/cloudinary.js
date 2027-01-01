@@ -1,6 +1,10 @@
 const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 
+export function isCloudinaryConfigured() {
+  return Boolean(CLOUD_NAME && UPLOAD_PRESET);
+}
+
 export async function uploadToCloudinary(file) {
   if (!CLOUD_NAME || !UPLOAD_PRESET) {
     throw new Error("Missing Cloudinary environment variables.");
@@ -10,7 +14,8 @@ export async function uploadToCloudinary(file) {
   }
 
   const isVideo = file.type?.startsWith("video/");
-  const resourceType = isVideo ? "video" : "image";
+  const isImage = file.type?.startsWith("image/");
+  const resourceType = isVideo ? "video" : isImage ? "image" : "auto";
   const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${resourceType}/upload`;
 
   const formData = new FormData();
@@ -30,6 +35,6 @@ export async function uploadToCloudinary(file) {
   return {
     url: data.secure_url,
     publicId: data.public_id,
-    resourceType,
+    resourceType: data.resource_type || resourceType,
   };
 }
